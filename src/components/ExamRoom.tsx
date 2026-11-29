@@ -4,8 +4,9 @@ import { useApp } from '../lib/context';
 import { api } from '../lib/api';
 import { formatTime } from '../lib/utils';
 import { toast } from './ui/Toast';
-import { FileText, Send, AlertTriangle, Cloud, RefreshCw } from 'lucide-react';
+import { FileText, Send, AlertTriangle, Cloud, RefreshCw, Check } from 'lucide-react';
 import localforage from 'localforage';
+import { parseOptionList, resolveQuestionType, toggleComplexOption } from '../lib/examGrading';
 
 const getEmbedUrl = (url: string) => {
   if (!url) return '';
@@ -39,6 +40,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
     const res = await api.call('submit_ujian', {
       id_ujian: exam.id,
       id_siswa: user?.id_siswa,
+      id_kelas: user?.id_kelas,
       jawaban: answersRef.current,
       jml_essay: exam.jml_essay
     });
@@ -53,10 +55,14 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
   };
 
   // Derive questions based strictly on exam structure info for this lightweight replica
-  const pgQuestions = Array.from({ length: exam.jml_soal }, (_, i) => ({
-    id: `Soal${i + 1}`,
-    nomor: i + 1,
-  }));
+  const pgQuestions = Array.from({ length: exam.jml_soal }, (_, i) => {
+    const nomor = i + 1;
+    return {
+      id: `Soal${nomor}`,
+      nomor,
+      tipe: resolveQuestionType(exam, user?.id_kelas, nomor),
+    };
+  });
   const essayQuestions = Array.from({ length: exam.jml_essay }, (_, i) => ({
     id: `essay_${i + 1}`,
     nomor: exam.jml_soal + i + 1,
@@ -170,6 +176,17 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
     });
   };
 
+  const handleComplexAnswer = (id: string, opt: string) => {
+    setAnswers(prev => {
+      const nextVal = toggleComplexOption(prev[id], opt);
+      const updated = { ...prev, [id]: nextVal };
+      if (exam?.id && user?.id_siswa) {
+        localforage.setItem(`exam_${exam.id}_${user.id_siswa}`, updated).catch(err => console.warn(err));
+      }
+      return updated;
+    });
+  };
+
   const handleSubmit = async () => {
     const timeUsed = (exam.durasi * 60) - timeLeft;
     const minTime = (Number(exam.min_kumpul) || 0) * 60;
@@ -197,6 +214,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
     const res = await api.call('submit_ujian', {
       id_ujian: exam.id,
       id_siswa: user?.id_siswa,
+      id_kelas: user?.id_kelas,
       jawaban: answers,
       jml_essay: exam.jml_essay
     });
@@ -299,31 +317,88 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
 
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 custom-scrollbar bg-slate-50 relative shadow-inner">
           <div className="space-y-3">
-            {/* PG */}
-            {pgQuestions.map((q) => (
-              <div key={q.id} className="bg-white p-3 sm:p-3.5 rounded-2xl border border-slate-200 shadow-none flex items-center gap-3 sm:gap-4 hover:border-violet-500 smooth-transition">
-                <span className="font-semibold bg-slate-200 border border-slate-200 px-2 sm:px-3 py-1.5 rounded-xl text-xs w-14 sm:w-16 text-center shrink-0 text-slate-700">
-                  No. {q.nomor}
-                </span>
-                <div className="flex gap-1.5 sm:gap-2 flex-wrap flex-1 justify-around sm:justify-start">
-                  {options.map((opt) => (
-                    <label key={opt} className="relative cursor-pointer flex group">
-                      <input 
-                        type="radio" 
-                        name={q.id} 
-                        value={opt} 
-                        className="absolute opacity-0 w-0 h-0 radio-ljk"
-                        checked={answers[q.id] === opt}
-                        onChange={() => handleAnswer(q.id, opt)}
-                      />
-                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-200 flex items-center justify-center font-bold text-xs sm:text-sm group-hover:border-violet-500 smooth-transition bg-slate-50 text-slate-500">
-                        {opt}
-                      </div>
-                    </label>
-                  ))}
+            {/* PG & PG Komplek */}
+            {pgQuestions.map((q) => {
+              const isKomplek = q.tipe === 'PG_KOMPLEK';
+              const selectedOptions = isKomplek ? parseOptionList(answers[q.id]) : [];
+              return (
+                <div
+                  key={q.id}
+                  className={`bg-white p-3 sm:p-3.5 rounded-2xl border shadow-none flex flex-col gap-2 hover:border-violet-500 smooth-transition ${
+                    isKomplek ? 'border-amber-200/90' : 'border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="flex flex-col items-center gap-1 shrink-0 w-16 sm:w-20">
+                      <span className="font-semibold bg-slate-200 border border-slate-200 px-2 sm:px-3 py-1.5 rounded-xl text-xs w-full text-center text-slate-700">
+                        No. {q.nomor}
+                      </span>
+                      {isKomplek && (
+                        <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 border border-amber-200 w-full text-center">
+                          PG Komplek
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-1.5 sm:gap-2 flex-wrap flex-1 justify-around sm:justify-start">
+                      {options.map((opt) => {
+                        if (isKomplek) {
+                          const isChecked = selectedOptions.includes(opt);
+                          return (
+                            <label key={opt} className="relative cursor-pointer flex group">
+                              <input
+                                type="checkbox"
+                                name={`${q.id}_${opt}`}
+                                value={opt}
+                                aria-label={`No ${q.nomor} opsi ${opt} (PG Komplek)`}
+                                className="sr-only"
+                                checked={isChecked}
+                                onChange={() => handleComplexAnswer(q.id, opt)}
+                              />
+                              <div
+                                className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border flex items-center justify-center font-bold text-xs sm:text-sm smooth-transition relative ${
+                                  isChecked
+                                    ? 'bg-violet-600 text-white border-transparent shadow-[0_0_12px_rgba(139,92,246,0.45)] scale-105'
+                                    : 'bg-slate-50 text-slate-500 border-slate-200 group-hover:border-violet-500'
+                                }`}
+                              >
+                                {opt}
+                                {isChecked && (
+                                  <Check className="w-2.5 h-2.5 absolute top-0.5 right-0.5 stroke-[3]" />
+                                )}
+                              </div>
+                            </label>
+                          );
+                        }
+                        return (
+                          <label key={opt} className="relative cursor-pointer flex group">
+                            <input 
+                              type="radio" 
+                              name={q.id} 
+                              value={opt} 
+                              aria-label={`No ${q.nomor} opsi ${opt}`}
+                              className="absolute opacity-0 w-0 h-0 radio-ljk"
+                              checked={answers[q.id] === opt}
+                              onChange={() => handleAnswer(q.id, opt)}
+                            />
+                            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-200 flex items-center justify-center font-bold text-xs sm:text-sm group-hover:border-violet-500 smooth-transition bg-slate-50 text-slate-500">
+                              {opt}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  {isKomplek && (
+                    <div className="flex items-center justify-between text-[10px] text-amber-700 bg-amber-50/70 px-2.5 py-1 rounded-lg border border-amber-100">
+                      <span className="font-medium">Pilih lebih dari satu jawaban benar</span>
+                      <span className="font-bold font-mono">
+                        {selectedOptions.length > 0 ? selectedOptions.join(', ') : 'Belum dipilih'}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {/* Essay */}
             {essayQuestions.map((q) => (

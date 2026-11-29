@@ -1,6 +1,7 @@
 import { User, Ujian, Settings, Soal, DashboardStats } from '../types';
 import { db, auth } from './firebase';
 import { collection, doc, deleteDoc, getDocs, getDoc, setDoc, updateDoc, writeBatch, query, where, onSnapshot, orderBy } from 'firebase/firestore';
+import { resolveExamScoringConfig, gradeExamSubmission } from './examGrading';
 
 const dPDF = 'data:application/pdf;base64,JVBERi0xLjcKCjEgMCBvYmogICUgZW50cnkgcG9pbnQKPDwKICAvVHlwZSAvQ2F0YWxvZwogIC9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKICAvVHlwZSAvUGFnZXMKICAvTWVkaWFCb3ggWyAwIDAgMjAwIDIwMCBdCiAgL0NvdW50IDEKICAvS2lkcyBbIDMgMCBSIF0KPj4KZW5kb2JqCgozIDAgb2JqCjw8CiAgL1R5cGUgL1BhZ2UKICAvUGFyZW50IDIgMCBSCiAgL1Jlc291cmNlcyA8PAogICAgL0ZvbnQgPDwKICAgICAgL0YxIDQgMCBSCgogICAgPj4KICA+PgogIC9Db250ZW50cyA1IDAgUgo+PgplbmRvYmoKCjQgMCBvYmoKPDwKICAvVHlwZSAvRm9udAogIC9TdWJ0eXBlIC9UeXBlMQogIC9CYXNlRm9udCAvVGltZXMtUm9tYW4KPj4KZW5kb2JqCgo1IDAgb2JqICAlIHBhZ2UgY29udGVudAo8PAogIC9MZW5ndGggNDQKPj4Kc3RyZWFtCkJUCjcwIDUwIFRECi9GMSAxMiBUZgooSGVsbG8sIHdvcmxkISkgVGoKRVQKZW5kc3RyZWFtCmVuZG9iagoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDEwIDAwMDAwIG4gCjAwMDAwMDAwNjggMDAwMDAgbiAKMDAwMDAwMDE2NyAwMDAwMCBuIAowMDAwMDAwMjk2IDAwMDAwIG4gCjAwMDAwMDAzODQgMDAwMDAgbiAKdHJhaWxlcgo8PAogIC9TaXplIDYKICAvUk9PVCAxIDAgUgo+PgpzdGFydHhyZWYKNDc5CiUlRU9GCg==';
 const pastTimeStr = new Date(Date.now() - 3600000).toISOString().slice(0, 16);
@@ -440,51 +441,27 @@ class FirestoreAPI {
         }
         return { success: true, force_submit: false };
 
-      case 'submit_ujian':
+      case 'submit_ujian': {
         const ujianDoc = await getDoc(doc(db, 'ujian', payload.id_ujian));
-        let kunciJawaban: Record<string, string> = {};
-        let bobotJawaban: Record<string, number> = {};
-        let jml_soal_pg = 0;
-        
-        if (ujianDoc.exists()) {
-          kunciJawaban = ujianDoc.data().kunci_jawaban || {};
-          bobotJawaban = ujianDoc.data().bobot_jawaban || {};
-          jml_soal_pg = Number(ujianDoc.data().jml_soal) || 0;
-        }
-        
-        const hasCustomWeights = Object.keys(bobotJawaban).length > 0;
-        let totalWeight = 0;
-        if (hasCustomWeights) {
-          for (let i = 1; i <= jml_soal_pg; i++) {
-            const w = Number(bobotJawaban[i]) || 1;
-            totalWeight += w;
+        const ujianData = ujianDoc.exists() ? ujianDoc.data() : {};
+        const jml_soal_pg = Number(ujianData.jml_soal) || 0;
+
+        let studentKelasId = payload.id_kelas;
+        if (!studentKelasId && ujianData.id_kelas === 'ALL' && payload.id_siswa) {
+          const siswaDoc = await getDoc(doc(db, 'siswa', payload.id_siswa));
+          if (siswaDoc.exists()) {
+            studentKelasId = siswaDoc.data().id_kelas;
           }
         }
 
-        let bn = 0;
-        let earnedWeight = 0;
-        for (let idS in payload.jawaban) {
-          if (!idS.startsWith('essay_')) {
-            const noMatch = idS.match(/\d+/);
-            if (noMatch) {
-              const no = parseInt(noMatch[0], 10);
-              const isCorrect = kunciJawaban[no] && payload.jawaban[idS] === kunciJawaban[no];
-              if (isCorrect) {
-                bn++;
-                if (hasCustomWeights) {
-                  earnedWeight += Number(bobotJawaban[no]) || 1;
-                }
-              }
-            }
-          }
-        }
-        
-        let score = 0;
-        if (hasCustomWeights) {
-          score = Math.round((totalWeight > 0) ? (earnedWeight / totalWeight) * 100 : 0);
-        } else {
-          score = Math.round((jml_soal_pg > 0) ? (bn / jml_soal_pg) * 100 : 0);
-        }
+        const { kunciJawaban, bobotJawaban, tipeSoal } = resolveExamScoringConfig(ujianData, studentKelasId);
+        const { benarPg: bn, score } = gradeExamSubmission({
+          jawaban: payload.jawaban || {},
+          jmlSoalPg: jml_soal_pg,
+          kunciJawaban,
+          bobotJawaban,
+          tipeSoal,
+        });
         
         await setDoc(doc(collection(db, 'nilai')), {
           id_ujian: payload.id_ujian,
@@ -504,6 +481,7 @@ class FirestoreAPI {
           await updateDoc(doc(db, 'progres', pR.docs[0].id), { status: 'Selesai' });
         }
         return { success: true, message: 'Lembar Jawaban Berhasil Terkirim!' };
+      }
 
       case 'get_kelas': return { success: true, data: await this.getCol('kelas') };
       case 'get_mapel': return { success: true, data: await this.getCol('mapel') };

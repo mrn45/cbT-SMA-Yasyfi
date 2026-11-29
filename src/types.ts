@@ -13,6 +13,8 @@ export interface User {
   nama_mapel?: string;
 }
 
+export type QuestionType = 'PG' | 'PG_KOMPLEK';
+
 export interface Ujian {
   id: string;
   id_mapel: string;
@@ -34,6 +36,12 @@ export interface Ujian {
   status_pengerjaan?: 'Selesai' | 'Mengerjakan' | 'Belum Mulai';
   jawaban_sementara?: Record<string, string>;
   link_soal_kelas?: Record<string, string>;
+  kunci_jawaban?: Record<string, string>;
+  kunci_jawaban_kelas?: Record<string, Record<string, string>>;
+  bobot_jawaban?: Record<string, number>;
+  bobot_jawaban_kelas?: Record<string, Record<string, number>>;
+  tipe_soal?: Record<string, QuestionType>;
+  tipe_soal_kelas?: Record<string, Record<string, QuestionType>>;
 }
 
 export interface Soal {

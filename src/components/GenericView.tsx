@@ -2,12 +2,18 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
 import { toast } from './ui/Toast';
-import { Layers, Plus, Search, Filter, Download, Upload, RefreshCw } from 'lucide-react';
+import { Layers, Plus, Search, Filter, Download, Upload, RefreshCw, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { GenericModal } from './GenericModal';
 import { db } from '../lib/firebase';
 import { deleteDoc, doc, updateDoc, collection, getDocs, query, where, setDoc } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
+import {
+  QuestionType,
+  normalizeKeyForType,
+  parseOptionList,
+  toggleComplexOption,
+} from '../lib/examGrading';
 
 export function GenericView({ menu }: { menu: string }) {
   const { user, settings } = useApp();
@@ -246,24 +252,67 @@ export function GenericView({ menu }: { menu: string }) {
   const [kunciModalUjian, setKunciModalUjian] = useState<any>(null);
   const [tempKunci, setTempKunci] = useState<Record<number, string>>({});
   const [tempBobot, setTempBobot] = useState<Record<number, number>>({});
+  const [tempTipeSoal, setTempTipeSoal] = useState<Record<number, QuestionType>>({});
   const [selectedKelasId, setSelectedKelasId] = useState<string>('');
   const [tempKunciKelas, setTempKunciKelas] = useState<Record<string, Record<number, string>>>({});
   const [tempBobotKelas, setTempBobotKelas] = useState<Record<string, Record<number, number>>>({});
+  const [tempTipeSoalKelas, setTempTipeSoalKelas] = useState<Record<string, Record<number, QuestionType>>>({});
 
   const handleEditKunci = (row: any) => {
     setKunciModalUjian(row);
     setTempKunci(row.kunci_jawaban || {});
     setTempBobot(row.bobot_jawaban || {});
+    setTempTipeSoal(row.tipe_soal || {});
     
     if (row.id_kelas === 'ALL') {
       const eligible = Object.keys(row.link_soal_kelas || {}).filter(kId => row.link_soal_kelas[kId]);
       setSelectedKelasId(eligible[0] || '');
       setTempKunciKelas(row.kunci_jawaban_kelas || {});
       setTempBobotKelas(row.bobot_jawaban_kelas || {});
+      setTempTipeSoalKelas(row.tipe_soal_kelas || {});
     } else {
       setSelectedKelasId('');
       setTempKunciKelas({});
       setTempBobotKelas({});
+      setTempTipeSoalKelas({});
+    }
+  };
+
+  const getActiveTipeSoal = (num: number): QuestionType => {
+    if (kunciModalUjian?.id_kelas === 'ALL') {
+      if (!selectedKelasId) return 'PG';
+      return tempTipeSoalKelas[selectedKelasId]?.[num] === 'PG_KOMPLEK' ? 'PG_KOMPLEK' : 'PG';
+    }
+    return tempTipeSoal[num] === 'PG_KOMPLEK' ? 'PG_KOMPLEK' : 'PG';
+  };
+
+  const setActiveTipeSoal = (num: number, tipe: QuestionType) => {
+    if (kunciModalUjian?.id_kelas === 'ALL') {
+      if (!selectedKelasId) return;
+      setTempTipeSoalKelas(prev => ({
+        ...prev,
+        [selectedKelasId]: {
+          ...(prev[selectedKelasId] || {}),
+          [num]: tipe
+        }
+      }));
+      setTempKunciKelas(prev => {
+        const currentVal = prev[selectedKelasId]?.[num] || '';
+        const normalized = normalizeKeyForType(currentVal, tipe);
+        return {
+          ...prev,
+          [selectedKelasId]: {
+            ...(prev[selectedKelasId] || {}),
+            [num]: normalized
+          }
+        };
+      });
+    } else {
+      setTempTipeSoal(prev => ({ ...prev, [num]: tipe }));
+      setTempKunci(prev => ({
+        ...prev,
+        [num]: normalizeKeyForType(prev[num], tipe)
+      }));
     }
   };
 
@@ -288,6 +337,12 @@ export function GenericView({ menu }: { menu: string }) {
     } else {
       setTempKunci(prev => ({ ...prev, [num]: val }));
     }
+  };
+
+  const toggleActiveComplexKunci = (num: number, opt: string) => {
+    const current = getActiveKunci(num);
+    const nextVal = toggleComplexOption(current, opt);
+    setActiveKunci(num, nextVal);
   };
 
   const getActiveBobot = (num: number) => {
@@ -335,13 +390,15 @@ export function GenericView({ menu }: { menu: string }) {
       if (kunciModalUjian.id_kelas === 'ALL') {
         updates.kunci_jawaban_kelas = tempKunciKelas;
         updates.bobot_jawaban_kelas = tempBobotKelas;
+        updates.tipe_soal_kelas = tempTipeSoalKelas;
       } else {
         updates.kunci_jawaban = tempKunci;
         updates.bobot_jawaban = tempBobot;
+        updates.tipe_soal = tempTipeSoal;
       }
       
       await updateDoc(ref, updates);
-      toast('Kunci jawaban berhasil disimpan', 'success');
+      toast('Kunci jawaban & jenis soal berhasil disimpan', 'success');
       setKunciModalUjian(null);
     } catch(err: any) {
       toast('Gagal menyimpan kunci: ' + err.message, 'error');
@@ -1061,12 +1118,15 @@ export function GenericView({ menu }: { menu: string }) {
 
       {kunciModalUjian && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-2xl shadow-2xl relative flex flex-col max-h-[90vh]">
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Set Kunci Jawaban & Bobot</h3>
-            <p className="text-sm text-slate-500 mb-4">Ujian: <span className="font-semibold text-slate-800">{kunciModalUjian.judul}</span></p>
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-3xl shadow-2xl relative flex flex-col max-h-[90vh]">
+            <h3 className="text-xl font-bold text-slate-900 mb-1">Set Kunci Jawaban, Jenis Soal & Bobot</h3>
+            <p className="text-sm text-slate-500 mb-4">
+              Ujian: <span className="font-semibold text-slate-800">{kunciModalUjian.judul}</span>
+              <span className="ml-2 text-xs text-slate-400">· Pilih PG (1 jawaban) atau PG Komplek (lebih dari 1 jawaban) pada setiap nomor</span>
+            </p>
             
             {kunciModalUjian.id_kelas === 'ALL' && (
-              <div className="bg-slate-50 border border-slate-200 p-4 rounded-2xl mb-6">
+              <div className="bg-slate-50 border border-slate-200 p-4 rounded-2xl mb-5">
                 <label className="block text-xs font-bold text-violet-600 uppercase tracking-wider mb-2">
                   Pilih Kelas untuk Kunci Jawaban
                 </label>
@@ -1091,7 +1151,7 @@ export function GenericView({ menu }: { menu: string }) {
                         ))}
                       </select>
                       <span className="text-[10px] text-slate-500 italic leading-snug">
-                        Kunci jawaban dan bobot akan disimpan khusus untuk kelas {kelasList.find(k => k.id === selectedKelasId)?.nama || selectedKelasId} yang Anda pilih.
+                        Kunci jawaban, jenis soal, dan bobot akan disimpan khusus untuk kelas {kelasList.find(k => k.id === selectedKelasId)?.nama || selectedKelasId} yang Anda pilih.
                       </span>
                     </div>
                   );
@@ -1105,41 +1165,122 @@ export function GenericView({ menu }: { menu: string }) {
                   Silakan isi link soal kelas terlebih dahulu di detail ujian agar kelas tersebut dapat dikonfigurasi kunci jawabannya.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-                  {Array.from({ length: Number(kunciModalUjian.jml_soal) || 0 }).map((_, i) => (
-                    <div key={i} className="flex flex-col bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/10 smooth-transition">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-xs font-bold text-slate-800">No {i + 1}</span>
-                        <span className="text-[10px] text-slate-400 font-medium">Opsional</span>
-                      </div>
-                      <div className="flex gap-2.5">
-                        <div className="flex-1">
-                          <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-1">Kunci</label>
-                          <select
-                            className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none w-full cursor-pointer focus:border-violet-500 hover:bg-slate-50 transition-colors"
-                            value={getActiveKunci(i + 1)}
-                            onChange={(e) => setActiveKunci(i + 1, e.target.value)}
-                          >
-                            <option value="">-</option>
-                            {(kunciModalUjian.jml_opsi === 4 ? ['A','B','C','D'] : ['A','B','C','D','E']).map(o => (
-                              <option key={o} value={o}>{o}</option>
-                            ))}
-                          </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {Array.from({ length: Number(kunciModalUjian.jml_soal) || 0 }).map((_, i) => {
+                    const nomor = i + 1;
+                    const tipe = getActiveTipeSoal(nomor);
+                    const isKomplek = tipe === 'PG_KOMPLEK';
+                    const opsiList = Number(kunciModalUjian.jml_opsi) === 4 ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C', 'D', 'E'];
+                    const selectedMulti = isKomplek ? parseOptionList(getActiveKunci(nomor)) : [];
+
+                    return (
+                      <div
+                        key={nomor}
+                        className={`flex flex-col p-3.5 rounded-2xl border smooth-transition ${
+                          isKomplek
+                            ? 'bg-amber-50/40 border-amber-200 focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-500/10'
+                            : 'bg-slate-50 border-slate-200/80 focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/10'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center gap-2 mb-3">
+                          <span className="text-xs font-bold text-slate-800 shrink-0">No {nomor}</span>
+                          <div className="inline-flex bg-white border border-slate-200 rounded-xl p-0.5 shadow-xs" role="group" aria-label={`Jenis soal No ${nomor}`}>
+                            <button
+                              type="button"
+                              aria-label={`No ${nomor} jenis PG`}
+                              aria-pressed={!isKomplek}
+                              onClick={() => setActiveTipeSoal(nomor, 'PG')}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                !isKomplek
+                                  ? 'bg-violet-600 text-white shadow-xs'
+                                  : 'text-slate-500 hover:text-slate-800'
+                              }`}
+                            >
+                              PG
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`No ${nomor} jenis PG Komplek`}
+                              aria-pressed={isKomplek}
+                              onClick={() => setActiveTipeSoal(nomor, 'PG_KOMPLEK')}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                isKomplek
+                                  ? 'bg-amber-500 text-white shadow-xs'
+                                  : 'text-slate-500 hover:text-slate-800'
+                              }`}
+                            >
+                              PG Komplek
+                            </button>
+                          </div>
                         </div>
-                        <div className="w-20">
-                          <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-1">Bobot</label>
-                          <input
-                            type="number"
-                            placeholder="1"
-                            min="1"
-                            className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none w-full focus:border-violet-500"
-                            value={getActiveBobot(i + 1)}
-                            onChange={(e) => setActiveBobot(i + 1, e.target.value)}
-                          />
+
+                        <div className="flex gap-2.5 items-start">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                                {isKomplek ? 'Kunci (Bisa >1)' : 'Kunci'}
+                              </label>
+                              {isKomplek && (
+                                <span className={`text-[10px] font-bold font-mono ${selectedMulti.length >= 2 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                  {selectedMulti.length > 0 ? selectedMulti.join(', ') : 'Pilih >1'}
+                                </span>
+                              )}
+                            </div>
+
+                            {isKomplek ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {opsiList.map((o) => {
+                                  const active = selectedMulti.includes(o);
+                                  return (
+                                    <button
+                                      key={o}
+                                      type="button"
+                                      aria-label={`No ${nomor} kunci opsi ${o}`}
+                                      aria-pressed={active}
+                                      onClick={() => toggleActiveComplexKunci(nomor, o)}
+                                      className={`w-8 h-8 rounded-lg border text-xs font-bold flex items-center justify-center relative transition-all cursor-pointer ${
+                                        active
+                                          ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                                          : 'bg-white text-slate-600 border-slate-200 hover:border-amber-400 hover:text-amber-700'
+                                      }`}
+                                    >
+                                      {o}
+                                      {active && <Check className="w-2.5 h-2.5 absolute top-0.5 right-0.5 stroke-[3]" />}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <select
+                                aria-label={`Kunci jawaban No ${nomor}`}
+                                className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none w-full cursor-pointer focus:border-violet-500 hover:bg-slate-50 transition-colors"
+                                value={getActiveKunci(nomor)}
+                                onChange={(e) => setActiveKunci(nomor, e.target.value)}
+                              >
+                                <option value="">-</option>
+                                {opsiList.map(o => (
+                                  <option key={o} value={o}>{o}</option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+
+                          <div className="w-20 shrink-0">
+                            <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-1">Bobot</label>
+                            <input
+                              type="number"
+                              aria-label={`Bobot No ${nomor}`}
+                              placeholder="1"
+                              min="1"
+                              className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none w-full focus:border-violet-500"
+                              value={getActiveBobot(nomor)}
+                              onChange={(e) => setActiveBobot(nomor, e.target.value)}
+                            />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1156,7 +1297,7 @@ export function GenericView({ menu }: { menu: string }) {
                 disabled={kunciModalUjian.id_kelas === 'ALL' && !selectedKelasId}
                 className="px-6 py-3 bg-violet-600 text-white font-semibold rounded-full hover:bg-violet-700 btn-touch shadow-[0_4px_15px_rgba(139,92,246,0.3)] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Kunci & Bobot Tersimpan
+                Simpan Kunci & Jenis Soal
               </button>
             </div>
           </div>

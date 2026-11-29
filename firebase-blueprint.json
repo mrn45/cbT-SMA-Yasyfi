@@ -93,7 +93,13 @@
         "jml_opsi": { "type": "number" },
         "jml_essay": { "type": "number" },
         "waktu_mulai": { "type": "string" },
-        "min_kumpul": { "type": "number" }
+        "min_kumpul": { "type": "number" },
+        "kunci_jawaban": { "type": "object", "description": "Per-question answer keys (single option for PG, comma-separated for PG_KOMPLEK)" },
+        "kunci_jawaban_kelas": { "type": "object", "description": "Per-class answer keys when id_kelas is ALL" },
+        "bobot_jawaban": { "type": "object", "description": "Per-question score weights" },
+        "bobot_jawaban_kelas": { "type": "object", "description": "Per-class score weights when id_kelas is ALL" },
+        "tipe_soal": { "type": "object", "description": "Per-question type map (PG or PG_KOMPLEK)" },
+        "tipe_soal_kelas": { "type": "object", "description": "Per-class question type map when id_kelas is ALL" }
       },
       "required": ["judul", "id_mapel"]
     },
