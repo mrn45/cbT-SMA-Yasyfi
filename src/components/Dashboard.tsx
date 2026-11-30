@@ -3,7 +3,7 @@ import { useApp } from '../lib/context';
 import { 
   Layers, LogOut, Menu, X, LayoutDashboard, Users,
   GraduationCap, Target, FileText, PieChart, Settings,
-  Radio, PenTool, Scale, BookOpen, Activity
+  Radio, PenTool, Scale, BookOpen, Activity, CreditCard
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -14,6 +14,7 @@ import { GenericView } from './GenericView';
 import { SettingsView } from './SettingsView';
 import { ExamRoom } from './ExamRoom';
 import KatrolNilaiAsli from './KatrolNilaiAsli';
+import { KartuUjianView } from './KartuUjianView';
 import { Ujian } from '../types';
 
 export function Dashboard() {
@@ -48,6 +49,7 @@ export function Dashboard() {
     { id: 'data_cp', icon: Target, label: 'Data CP' },
     { type: 'label', label: 'Manajemen Ujian' },
     { id: 'ujian', icon: FileText, label: 'Bank Ujian' },
+    { id: 'kartu_ujian', icon: CreditCard, label: 'Kartu Ujian' },
     { id: 'monitor', icon: Radio, label: 'Live Monitor' },
     { id: 'rekap', icon: PieChart, label: 'Rekap Nilai' },
     { type: 'label', label: 'Sistem' },
@@ -81,6 +83,7 @@ export function Dashboard() {
       default:
         if (activeMenu === 'settings') return <div className="p-4 md:p-8 w-full flex justify-center"><SettingsView /></div>;
         if (activeMenu === 'katrol_asli') return <div className="p-4 md:p-8 w-full flex justify-center"><KatrolNilaiAsli /></div>;
+        if (activeMenu === 'kartu_ujian') return <div className="p-2 md:p-4 w-full flex justify-center print:p-0 print:block"><KartuUjianView /></div>;
         return <div className="p-4 md:p-8 w-full flex justify-center"><GenericView menu={activeMenu} /></div>;
     }
   };
@@ -90,7 +93,7 @@ export function Dashboard() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.6 }}
-      className="flex h-screen overflow-hidden bg-slate-50"
+      className="flex h-screen overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white"
     >
       
       {/* Mobile Sidebar Overlay */}
@@ -107,7 +110,7 @@ export function Dashboard() {
       {/* Sidebar */}
       <motion.aside 
         className={cn(
-          "w-[280px] glass-panel border-r border-slate-200 shadow-xl md:shadow-none fixed md:relative z-50 h-full flex flex-col transition-transform duration-300",
+          "w-[280px] glass-panel border-r border-slate-200 shadow-xl md:shadow-none fixed md:relative z-50 h-full flex flex-col transition-transform duration-300 print:hidden",
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         )}
       >
@@ -178,8 +181,8 @@ export function Dashboard() {
       </motion.aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col h-full relative overflow-hidden bg-slate-50">
-        <header className="px-6 py-4 flex justify-between items-center z-30 sticky top-0 shrink-0 h-16">
+      <main className="flex-1 flex flex-col h-full relative overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white">
+        <header className="px-6 py-4 flex justify-between items-center z-30 sticky top-0 shrink-0 h-16 print:hidden">
           <div className="flex items-center gap-4">
             <button onClick={toggleSidebar} className="md:hidden text-slate-500 hover:text-slate-900 bg-white border border-slate-200 w-10 h-10 rounded-full flex items-center justify-center">
               <Menu className="w-5 h-5" />
@@ -195,7 +198,7 @@ export function Dashboard() {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar relative">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar relative print:overflow-visible print:p-0">
            <AnimatePresence mode="wait">
              <motion.div
                key={activeMenu}

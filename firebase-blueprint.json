@@ -18,6 +18,26 @@
       },
       "required": ["appName"]
     },
+    "KartuUjianSetting": {
+      "title": "KartuUjianSetting",
+      "description": "Exam card header, paper size (A4/F4 10 cards per sheet), and headmaster signature settings stored in settings/kartu_ujian",
+      "type": "object",
+      "properties": {
+        "headerKartu": { "type": "string" },
+        "namaSekolah": { "type": "string" },
+        "kopKartu": { "type": "string" },
+        "namaUjian": { "type": "string" },
+        "jenisUjian": { "type": "string" },
+        "logoKop": { "type": "string" },
+        "ukuranKertas": { "type": "string", "enum": ["A4", "F4"] },
+        "kotaTanggal": { "type": "string" },
+        "jabatanPenandatangan": { "type": "string" },
+        "namaKepalaSekolah": { "type": "string" },
+        "nipKepalaSekolah": { "type": "string" },
+        "ttdKepalaSekolah": { "type": "string" }
+      },
+      "required": ["headerKartu", "namaSekolah", "ukuranKertas"]
+    },
     "User": {
       "title": "User",
       "description": "User Document",
