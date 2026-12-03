@@ -1,47 +1,94 @@
-import React, { useState, useEffect } from 'react';
-import { collection, query, where, getDocs, updateDoc, doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../lib/firebase';
-import { Scale, AlertCircle, Save, CheckCircle } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { collection, query, where, updateDoc, doc, onSnapshot, writeBatch } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { api } from '../lib/api';
+import {
+  Scale,
+  AlertCircle,
+  Save,
+  CheckCircle,
+  Sparkles,
+  ArrowRight,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useApp } from '../lib/context';
+import {
+  calculateClassKatrol,
+  computeNilaiAkhir,
+  validateKatrolRange,
+  KatrolRowInput,
+} from '../lib/katrolKelas';
+
+type KatrolMode = 'massal' | 'individu' | 'katrol_kelas';
 
 export default function KatrolNilaiAsli() {
   const { user } = useApp();
   const [ujianList, setUjianList] = useState<any[]>([]);
   const [siswaList, setSiswaList] = useState<any[]>([]);
+  const [kelasList, setKelasList] = useState<any[]>([]);
   const [selectedUjian, setSelectedUjian] = useState('');
+  const [selectedKelas, setSelectedKelas] = useState('ALL');
   const [nilaiList, setNilaiList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [katrolType, setKatrolType] = useState('tambah'); // 'tambah' or 'persen'
   const [katrolValue, setKatrolValue] = useState(10);
+  const [targetMin, setTargetMin] = useState('75');
+  const [targetMax, setTargetMax] = useState('95');
   const [successMsg, setSuccessMsg] = useState('');
-  const [katrolMode, setKatrolMode] = useState('massal'); // 'massal' | 'individu'
+  const [errorMsg, setErrorMsg] = useState('');
+  const [katrolMode, setKatrolMode] = useState<KatrolMode>('massal');
   const [editingNilai, setEditingNilai] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    // Fetch ujian
     const uQ = query(collection(db, 'ujian'));
-    const unsubU = onSnapshot(uQ, (snap) => {
-      let exams = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (user?.role === 'Pengawas' && user?.mengajar && Array.isArray(user.mengajar)) {
-        const allowedMapel = user.mengajar.map((m: any) => m.id_mapel);
-        const isAllMapel = allowedMapel.includes('ALL');
-        if (!isAllMapel) {
-          exams = exams.filter((ex: any) => allowedMapel.includes(ex.id_mapel));
+    const unsubU = onSnapshot(
+      uQ,
+      (snap) => {
+        let exams = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (user?.role === 'Pengawas' && (user as any)?.mengajar && Array.isArray((user as any).mengajar)) {
+          const allowedMapel = (user as any).mengajar.map((m: any) => m.id_mapel);
+          const isAllMapel = allowedMapel.includes('ALL');
+          if (!isAllMapel) {
+            exams = exams.filter((ex: any) => allowedMapel.includes(ex.id_mapel));
+          }
         }
-      }
-      setUjianList(exams);
-    });
+        setUjianList(exams);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'ujian')
+    );
 
     const sQ = query(collection(db, 'siswa'));
-    const unsubS = onSnapshot(sQ, (snap) => {
-      setSiswaList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+    const unsubS = onSnapshot(
+      sQ,
+      (snap) => {
+        setSiswaList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'siswa')
+    );
+
+    const kQ = query(collection(db, 'kelas'));
+    const unsubK = onSnapshot(
+      kQ,
+      (snap) => {
+        let kelasData = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (user?.role === 'Pengawas' && (user as any)?.mengajar && Array.isArray((user as any).mengajar)) {
+          const allowedKelas = (user as any).mengajar.map((m: any) => m.id_kelas);
+          const isAllKelas = allowedKelas.includes('ALL');
+          if (!isAllKelas) {
+            kelasData = kelasData.filter((k: any) => allowedKelas.includes(k.id));
+          }
+        }
+        setKelasList(kelasData);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'kelas')
+    );
 
     return () => {
       unsubU();
       unsubS();
+      unsubK();
     };
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     if (!selectedUjian) {
@@ -49,269 +96,776 @@ export default function KatrolNilaiAsli() {
       return;
     }
     const nQ = query(collection(db, 'nilai'), where('id_ujian', '==', selectedUjian));
-    const unsubN = onSnapshot(nQ, (snap) => {
-      setNilaiList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+    const unsubN = onSnapshot(
+      nQ,
+      (snap) => {
+        setNilaiList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'nilai')
+    );
     return () => unsubN();
   }, [selectedUjian]);
 
+  const siswaMap = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const s of siswaList) {
+      map.set(s.id, s);
+      if (s.nis) map.set(String(s.nis), s);
+      if (s.username) map.set(String(s.username), s);
+    }
+    return map;
+  }, [siswaList]);
+
+  const kelasMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const k of kelasList) {
+      map.set(k.id, k.nama || k.id);
+    }
+    return map;
+  }, [kelasList]);
+
+  // Filter nilai rows permitted for this Pengawas and enrich with student/class info
+  const enrichedNilai = useMemo(() => {
+    const mengajar = (user as any)?.mengajar;
+    const restrictKelas =
+      user?.role === 'Pengawas' &&
+      Array.isArray(mengajar) &&
+      !mengajar.some((m: any) => m.id_kelas === 'ALL');
+    const allowedKelasIds = restrictKelas ? new Set(mengajar.map((m: any) => m.id_kelas)) : null;
+
+    return nilaiList
+      .map((n) => {
+        const sInfo = siswaMap.get(n.id_siswa) || { nama: n.id_siswa, id_kelas: '' };
+        const id_kelas = sInfo.id_kelas || '__TANPA_KELAS__';
+        const namaKelas =
+          id_kelas === '__TANPA_KELAS__'
+            ? 'Tanpa Kelas'
+            : kelasMap.get(id_kelas) || id_kelas;
+        return {
+          raw: n,
+          row: {
+            id: n.id,
+            id_siswa: n.id_siswa,
+            namaSiswa: sInfo.nama || n.id_siswa,
+            id_kelas,
+            namaKelas,
+            nilaiAsli: Number(n.nilai_asli ?? 0),
+            nilaiHarian: parseFloat(n.nilai_harian ?? '0') || 0,
+            nilaiTugas: parseFloat(n.nilai_tugas ?? '0') || 0,
+            status: n.status || '-',
+          } as KatrolRowInput,
+        };
+      })
+      .filter((item) => {
+        if (allowedKelasIds && item.row.id_kelas !== '__TANPA_KELAS__') {
+          return allowedKelasIds.has(item.row.id_kelas);
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const cmpKelas = a.row.namaKelas.localeCompare(b.row.namaKelas, 'id', { numeric: true });
+        if (cmpKelas !== 0) return cmpKelas;
+        return a.row.namaSiswa.localeCompare(b.row.namaSiswa, 'id');
+      });
+  }, [nilaiList, siswaMap, kelasMap, user]);
+
+  // Available classes present in the selected exam's results
+  const availableKelasOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of enrichedNilai) {
+      map.set(item.row.id_kelas, item.row.namaKelas);
+    }
+    return Array.from(map.entries())
+      .map(([id, nama]) => ({ id, nama }))
+      .sort((a, b) => a.nama.localeCompare(b.nama, 'id', { numeric: true }));
+  }, [enrichedNilai]);
+
+  // Keep selectedKelas valid when exam changes
+  useEffect(() => {
+    if (
+      selectedKelas !== 'ALL' &&
+      availableKelasOptions.length > 0 &&
+      !availableKelasOptions.some((k) => k.id === selectedKelas)
+    ) {
+      setSelectedKelas('ALL');
+    }
+  }, [availableKelasOptions, selectedKelas]);
+
+  const filteredItems = useMemo(() => {
+    if (selectedKelas === 'ALL') return enrichedNilai;
+    return enrichedNilai.filter((item) => item.row.id_kelas === selectedKelas);
+  }, [enrichedNilai, selectedKelas]);
+
+  const rangeValidation = useMemo(
+    () => validateKatrolRange(targetMin, targetMax),
+    [targetMin, targetMax]
+  );
+
+  const katrolKelasResult = useMemo(() => {
+    if (!rangeValidation.valid) {
+      return { previews: [], summaries: [] };
+    }
+    return calculateClassKatrol(
+      filteredItems.map((i) => i.row),
+      Number(targetMin),
+      Number(targetMax)
+    );
+  }, [filteredItems, rangeValidation.valid, targetMin, targetMax]);
+
+  const previewMap = useMemo(() => {
+    const map = new Map<string, (typeof katrolKelasResult.previews)[number]>();
+    for (const p of katrolKelasResult.previews) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [katrolKelasResult.previews]);
+
+  const selectedExamObj = useMemo(
+    () => ujianList.find((u) => u.id === selectedUjian),
+    [ujianList, selectedUjian]
+  );
+
   const handleApplyKatrol = async () => {
-    if (nilaiList.length === 0) return;
+    if (filteredItems.length === 0) return;
     setLoading(true);
     setSuccessMsg('');
+    setErrorMsg('');
     try {
-      const promises = nilaiList.map((n) => {
-        let currentAsli = parseInt(n.nilai_asli || 0);
+      const batch = writeBatch(db);
+      filteredItems.forEach(({ raw }) => {
+        const currentAsli = Number(raw.nilai_asli || 0);
         let newAsli = currentAsli;
         if (katrolType === 'tambah') {
           newAsli += Number(katrolValue);
         } else if (katrolType === 'persen') {
           newAsli += Math.round(currentAsli * (Number(katrolValue) / 100));
         }
-        if (newAsli > 100) newAsli = 100;
+        newAsli = Math.max(0, Math.min(100, Math.round(newAsli)));
 
-        const harian = parseFloat(n.nilai_harian ?? '0');
-        const tugas = parseFloat(n.nilai_tugas ?? '0');
-        const akhir = (harian * 0.4) + (tugas * 0.2) + (newAsli * 0.4);
-        const nilai_katrol = Math.round(akhir);
+        const nilai_katrol = computeNilaiAkhir(
+          newAsli,
+          parseFloat(raw.nilai_harian ?? '0') || 0,
+          parseFloat(raw.nilai_tugas ?? '0') || 0
+        );
 
-        return updateDoc(doc(db, 'nilai', n.id), {
+        batch.update(doc(db, 'nilai', raw.id), {
           nilai_asli: newAsli,
-          nilai_katrol
+          nilai_katrol,
         });
       });
 
-      await Promise.all(promises);
-      setSuccessMsg(`Berhasil mengkatrol nilai asli untuk ${nilaiList.length} peserta.`);
+      await batch.commit();
+      if (user) {
+        api.call('add_activity_log', {
+          id_user: user.id,
+          nama_user: user.nama,
+          role: user.role,
+          aktivitas: `Penyesuaian massal nilai asli (${katrolType === 'tambah' ? '+' + katrolValue + ' poin' : '+' + katrolValue + '%'}) untuk ${filteredItems.length} peserta`,
+        });
+      }
+      setSuccessMsg(`Berhasil mengkatrol nilai asli untuk ${filteredItems.length} peserta.`);
       setTimeout(() => setSuccessMsg(''), 5000);
     } catch (err) {
-      console.error(err);
-      alert('Gagal memproses katrol nilai.');
+      setErrorMsg('Gagal memproses penyesuaian nilai massal. Silakan coba lagi.');
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, 'nilai');
+      } catch {
+        // Error already logged with structured context
+      }
+    }
+    setLoading(false);
+  };
+
+  const handleApplyKatrolKelas = async () => {
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    if (!rangeValidation.valid) {
+      setErrorMsg(rangeValidation.error || 'Rentang nilai tidak valid.');
+      return;
+    }
+    if (katrolKelasResult.previews.length === 0) {
+      setErrorMsg('Tidak ada data nilai pada kelas yang dipilih.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const batch = writeBatch(db);
+      katrolKelasResult.previews.forEach((p) => {
+        batch.update(doc(db, 'nilai', p.id), {
+          nilai_asli: p.nilaiBaru,
+          nilai_katrol: p.nilaiKatrolAkhir,
+        });
+      });
+
+      await batch.commit();
+
+      const kelasLabel =
+        selectedKelas === 'ALL'
+          ? `${katrolKelasResult.summaries.length} kelas (dihitung per kelas)`
+          : availableKelasOptions.find((k) => k.id === selectedKelas)?.nama || selectedKelas;
+
+      if (user) {
+        api.call('add_activity_log', {
+          id_user: user.id,
+          nama_user: user.nama,
+          role: user.role,
+          aktivitas: `Katrol nilai sempurna rentang ${targetMin}–${targetMax} pada ${kelasLabel} (${katrolKelasResult.previews.length} peserta)`,
+        });
+      }
+
+      setSuccessMsg(
+        `Berhasil menerapkan katrol nilai sempurna (${targetMin}–${targetMax}) pada ${kelasLabel} untuk ${katrolKelasResult.previews.length} peserta.`
+      );
+      setTimeout(() => setSuccessMsg(''), 6000);
+    } catch (err) {
+      setErrorMsg('Gagal menyimpan hasil katrol nilai kelas. Silakan coba lagi.');
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, 'nilai');
+      } catch {
+        // Error already logged with structured context
+      }
     }
     setLoading(false);
   };
 
   const handleEditNilai = (id: string, val: string) => {
-    setEditingNilai(prev => ({...prev, [id]: val}));
+    setEditingNilai((prev) => ({ ...prev, [id]: val }));
   };
 
   const saveIndividual = async (n: any) => {
     const valStr = editingNilai[n.id];
     if (valStr === undefined) return;
-    let newAsli = parseInt(valStr);
+    let newAsli = parseInt(valStr, 10);
     if (isNaN(newAsli)) return;
-    if (newAsli > 100) newAsli = 100;
+    newAsli = Math.max(0, Math.min(100, newAsli));
 
     setLoading(true);
+    setErrorMsg('');
     try {
-      const harian = parseFloat(n.nilai_harian ?? '0');
-      const tugas = parseFloat(n.nilai_tugas ?? '0');
-      const akhir = (harian * 0.4) + (tugas * 0.2) + (newAsli * 0.4);
-      const nilai_katrol = Math.round(akhir);
+      const nilai_katrol = computeNilaiAkhir(
+        newAsli,
+        parseFloat(n.nilai_harian ?? '0') || 0,
+        parseFloat(n.nilai_tugas ?? '0') || 0
+      );
 
       await updateDoc(doc(db, 'nilai', n.id), {
         nilai_asli: newAsli,
-        nilai_katrol
+        nilai_katrol,
       });
-      setSuccessMsg(`Berhasil memperbarui nilai untuk satu peserta.`);
+      setSuccessMsg('Berhasil memperbarui nilai untuk satu peserta.');
       setTimeout(() => setSuccessMsg(''), 3000);
-      setEditingNilai(prev => {
-        const next = {...prev};
+      setEditingNilai((prev) => {
+        const next = { ...prev };
         delete next[n.id];
         return next;
       });
-    } catch(err) {
-      alert('Gagal memproses nilai.');
+    } catch (err) {
+      setErrorMsg('Gagal menyimpan perubahan nilai peserta.');
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `nilai/${n.id}`);
+      } catch {
+        // Error already logged with structured context
+      }
     }
     setLoading(false);
   };
 
   return (
     <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-100 overflow-hidden w-full max-w-5xl">
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-8 py-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 md:px-8 py-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black flex items-center gap-3">
             <Scale className="w-7 h-7" />
             Penyesuaian Nilai Ujian
           </h2>
-          <p className="text-emerald-100 font-medium text-sm mt-1">Penyesuaian nilai asli ujian siswa secara massal atau individu</p>
+          <p className="text-emerald-100 font-medium text-sm mt-1">
+            Penyesuaian nilai asli secara massal, individu, atau katrol nilai sempurna per kelas
+          </p>
         </div>
-        
-        <div className="flex bg-white/10 p-1.5 rounded-xl border border-white/20">
-          <select 
-            value={selectedUjian} 
-            onChange={e => setSelectedUjian(e.target.value)}
-            className="bg-transparent text-white font-bold outline-none px-4 py-2 cursor-pointer w-full md:w-auto appearance-none"
-          >
-            <option value="" className="text-slate-800">-- Pilih Ujian --</option>
-            {ujianList.map((ex: any) => (
-              <option key={ex.id} value={ex.id} className="text-slate-800">{ex.judul}</option>
-            ))}
-          </select>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex bg-white/10 p-1.5 rounded-xl border border-white/20">
+            <select
+              aria-label="Pilih Ujian"
+              value={selectedUjian}
+              onChange={(e) => {
+                setSelectedUjian(e.target.value);
+                setSelectedKelas('ALL');
+                setSuccessMsg('');
+                setErrorMsg('');
+              }}
+              className="bg-transparent text-white font-bold outline-none px-3 py-2 cursor-pointer w-full md:w-auto"
+            >
+              <option value="" className="text-slate-800">
+                -- Pilih Ujian --
+              </option>
+              {ujianList.map((ex: any) => (
+                <option key={ex.id} value={ex.id} className="text-slate-800">
+                  {ex.judul}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selectedUjian && availableKelasOptions.length > 0 && (
+            <div className="flex bg-white/10 p-1.5 rounded-xl border border-white/20">
+              <select
+                aria-label="Filter Kelas"
+                value={selectedKelas}
+                onChange={(e) => {
+                  setSelectedKelas(e.target.value);
+                  setSuccessMsg('');
+                  setErrorMsg('');
+                }}
+                className="bg-transparent text-white font-bold outline-none px-3 py-2 cursor-pointer w-full md:w-auto"
+              >
+                <option value="ALL" className="text-slate-800">
+                  Semua Kelas
+                </option>
+                {availableKelasOptions.map((k) => (
+                  <option key={k.id} value={k.id} className="text-slate-800">
+                    {k.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="p-6 md:p-8 bg-slate-50/50 min-h-[500px]">
         {!selectedUjian ? (
-           <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
-             <Scale className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-             <p className="text-slate-500 font-bold">Silahkan pilih ujian di atas untuk menyesuaikan nilai asli.</p>
-           </div>
-        ) : nilaiList.length === 0 ? (
-           <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
-             <AlertCircle className="w-16 h-16 text-slate-300 mx-auto mb-3" />
-             <p className="text-slate-500 font-bold">Belum ada nilai untuk ujian ini.</p>
-           </div>
+          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
+            <Scale className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+            <p className="text-slate-500 font-bold">
+              Silahkan pilih ujian di atas untuk menyesuaikan nilai asli.
+            </p>
+          </div>
+        ) : enrichedNilai.length === 0 ? (
+          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
+            <AlertCircle className="w-16 h-16 text-slate-300 mx-auto mb-3" />
+            <p className="text-slate-500 font-bold">Belum ada nilai untuk ujian ini.</p>
+          </div>
         ) : (
-           <div className="space-y-6">
-             <div className="flex border-b border-slate-200 mb-6 gap-6">
-                <button
-                  onClick={() => setKatrolMode('massal')}
-                  className={`pb-3 font-semibold text-sm ${katrolMode === 'massal' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-500 hover:text-slate-700'}`}
-                >
-                  Penyesuaian Massal
-                </button>
-                <button
-                  onClick={() => setKatrolMode('individu')}
-                  className={`pb-3 font-semibold text-sm ${katrolMode === 'individu' ? 'border-b-2 border-emerald-600 text-emerald-600' : 'text-slate-500 hover:text-slate-700'}`}
-                >
-                  Penyesuaian Individu
-                </button>
-             </div>
+          <div className="space-y-6">
+            <div
+              role="tablist"
+              aria-label="Mode Penyesuaian Nilai"
+              className="flex flex-wrap border-b border-slate-200 mb-6 gap-6"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={katrolMode === 'massal'}
+                onClick={() => {
+                  setKatrolMode('massal');
+                  setErrorMsg('');
+                }}
+                className={`pb-3 font-semibold text-sm transition-colors cursor-pointer ${
+                  katrolMode === 'massal'
+                    ? 'border-b-2 border-emerald-600 text-emerald-600'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Penyesuaian Massal
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={katrolMode === 'individu'}
+                onClick={() => {
+                  setKatrolMode('individu');
+                  setErrorMsg('');
+                }}
+                className={`pb-3 font-semibold text-sm transition-colors cursor-pointer ${
+                  katrolMode === 'individu'
+                    ? 'border-b-2 border-emerald-600 text-emerald-600'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Penyesuaian Individu
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={katrolMode === 'katrol_kelas'}
+                onClick={() => {
+                  setKatrolMode('katrol_kelas');
+                  setErrorMsg('');
+                }}
+                className={`pb-3 font-semibold text-sm transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  katrolMode === 'katrol_kelas'
+                    ? 'border-b-2 border-emerald-600 text-emerald-600'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <Sparkles className="w-4 h-4" />
+                Katrol Nilai Kelas
+              </button>
+            </div>
 
-             {katrolMode === 'massal' ? (
-               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center gap-4">
-                 <div className="flex-1">
-                   <h3 className="font-bold text-slate-800 mb-1">Nilai akhir</h3>
-                   <p className="text-slate-500 text-sm">Tambahkan poin nilai asli ke semua peserta. Tipe: Poin Fix atau Persentase.</p>
-                 </div>
-                 
-                 <div className="flex gap-2 w-full sm:w-auto">
-                   <select 
-                     value={katrolType} 
-                     onChange={(e) => setKatrolType(e.target.value)}
-                     className="bg-slate-50 border border-slate-200 text-slate-700 h-11 px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500"
-                   >
-                     <option value="tambah">+ Tambah Poin</option>
-                     <option value="persen">+ Persentase (%)</option>
-                   </select>
-                   
-                   <input 
-                     type="number" 
-                     value={katrolValue} 
-                     onChange={(e) => setKatrolValue(Number(e.target.value))}
-                     className="bg-slate-50 border border-slate-200 text-slate-700 h-11 w-24 px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500 text-center"
-                   />
-                   
-                   <button 
-                     onClick={handleApplyKatrol}
-                     disabled={loading}
-                     className="bg-emerald-600 hover:bg-emerald-700 text-white h-11 px-6 rounded-xl flex items-center justify-center shrink-0 shadow-sm font-bold gap-2 transition-colors disabled:opacity-50"
-                   >
-                     <Save className="w-4 h-4" /> {loading ? 'Memproses...' : 'Terapkan'}
-                   </button>
-                 </div>
-               </div>
-             ) : (
-               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                 <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Individu</h3>
-                 <p className="text-slate-500 text-sm">Ubah dan simpan nilai asli peserta ujian secara individu dengan memasukkan nilai langsung pada tabel.</p>
-               </div>
-             )}
-             
-             {successMsg && (
-               <div className="bg-emerald-50 border-l-4 border-emerald-500 p-4 rounded-r-xl shadow-sm flex items-center gap-3">
-                 <CheckCircle className="w-5 h-5 text-emerald-500" />
-                 <p className="text-emerald-800 font-medium">{successMsg}</p>
-               </div>
-             )}
+            {katrolMode === 'massal' ? (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center gap-4">
+                <div className="flex-1">
+                  <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Massal</h3>
+                  <p className="text-slate-500 text-sm">
+                    Tambahkan poin nilai asli ke peserta yang tampil. Tipe: Poin Fix atau Persentase.
+                  </p>
+                </div>
 
-             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-               <table className="w-full text-left text-sm whitespace-nowrap text-slate-700">
-                 <thead className="bg-slate-50 text-slate-800 border-b border-slate-200">
-                   <tr>
-                     <th className="px-6 py-4 font-semibold">Nama Siswa</th>
-                     <th className="px-6 py-4 font-semibold text-center">Nilai Asli</th>
-                     <th className="px-6 py-4 font-semibold text-center">Status</th>
-                   </tr>
-                 </thead>
-                 <tbody>
-                   {nilaiList.map((n: any) => {
-                     const sInfo = siswaList.find(s => s.id === n.id_siswa) || { nama: n.id_siswa };
-                     return (
-                       <tr key={n.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50">
-                         <td className="px-6 py-4 font-medium">{sInfo.nama}</td>
-                         <td className="px-6 py-4 text-center">
-                           {katrolMode === 'individu' ? (
-                             <div className="flex flex-col gap-1 items-center justify-center">
-                               <div className="flex items-center justify-center gap-2">
-                                 <input 
-                                   type="number" 
-                                   value={editingNilai[n.id] !== undefined ? editingNilai[n.id] : n.nilai_asli}
-                                   onChange={(e) => handleEditNilai(n.id, e.target.value)}
-                                   className="bg-slate-50 border border-slate-200 text-slate-700 h-9 w-20 px-2 rounded-lg outline-none text-sm font-semibold focus:border-emerald-500 text-center"
-                                 />
-                                 {editingNilai[n.id] !== undefined && editingNilai[n.id] !== String(n.nilai_asli) && (
-                                   <button
-                                     onClick={() => saveIndividual(n)}
-                                     disabled={loading}
-                                     className="bg-emerald-100 hover:bg-emerald-200 text-emerald-700 h-9 px-3 rounded-lg flex items-center justify-center shrink-0 shadow-sm font-bold transition-colors disabled:opacity-50 text-xs gap-1"
-                                   >
-                                     <Save className="w-3 h-3" /> Simpan
-                                   </button>
-                                 )}
-                               </div>
-                               {(() => {
-                                  const ujk = ujianList.find(u => u.id === selectedUjian);
-                                  if (ujk && ujk.nilai_kkm !== undefined) {
-                                     const kkm = Number(ujk.nilai_kkm);
-                                     const valSet = editingNilai[n.id] !== undefined ? Number(editingNilai[n.id] || 0) : Number(n.nilai_asli || 0);
-                                     const isPass = valSet >= kkm;
-                                     return (
-                                       <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${isPass ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
-                                         KKTP: {kkm}
-                                       </span>
-                                     );
+                <div className="flex gap-2 w-full sm:w-auto">
+                  <select
+                    aria-label="Tipe Penyesuaian Massal"
+                    value={katrolType}
+                    onChange={(e) => setKatrolType(e.target.value)}
+                    className="bg-slate-50 border border-slate-200 text-slate-700 h-11 px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500"
+                  >
+                    <option value="tambah">+ Tambah Poin</option>
+                    <option value="persen">+ Persentase (%)</option>
+                  </select>
+
+                  <input
+                    aria-label="Jumlah Penambahan"
+                    type="number"
+                    value={katrolValue}
+                    onChange={(e) => setKatrolValue(Number(e.target.value))}
+                    className="bg-slate-50 border border-slate-200 text-slate-700 h-11 w-24 px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500 text-center"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleApplyKatrol}
+                    disabled={loading || filteredItems.length === 0}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white h-11 px-6 rounded-xl flex items-center justify-center shrink-0 shadow-sm font-bold gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" /> {loading ? 'Memproses...' : 'Terapkan'}
+                  </button>
+                </div>
+              </div>
+            ) : katrolMode === 'individu' ? (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Individu</h3>
+                <p className="text-slate-500 text-sm">
+                  Ubah dan simpan nilai asli peserta ujian secara individu dengan memasukkan nilai langsung pada tabel.
+                </p>
+              </div>
+            ) : (
+              <div className="bg-white p-6 rounded-2xl border border-emerald-200 shadow-sm space-y-5">
+                <div className="space-y-3">
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-lg flex items-center gap-2">
+                      <SlidersHorizontal className="w-5 h-5 text-emerald-600 shrink-0" />
+                      <span>Katrol Nilai Sempurna (Per Kelas)</span>
+                    </h3>
+                    <p className="text-slate-500 text-sm mt-1">
+                      Menyesuaikan nilai seluruh siswa dalam satu kelas secara proporsional dari nilai terendah hingga nilai terbesar yang diinginkan.
+                    </p>
+                  </div>
+                  <div className="bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-2.5 text-xs text-emerald-800 font-mono overflow-x-auto">
+                    Rumus: N = MinTarget + ((X − MinKelas) / (MaxKelas − MinKelas)) × (MaxTarget − MinTarget)
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_auto] gap-4 items-end">
+                  <div>
+                    <label
+                      htmlFor="katrol-kelas-select"
+                      className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5"
+                    >
+                      Target Kelas
+                    </label>
+                    <select
+                      id="katrol-kelas-select"
+                      value={selectedKelas}
+                      onChange={(e) => setSelectedKelas(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 text-slate-800 h-11 px-3.5 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500"
+                    >
+                      <option value="ALL">Semua Kelas (Per Kelas)</option>
+                      {availableKelasOptions.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.nama}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="katrol-min-input"
+                      className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5"
+                    >
+                      Nilai Terendah Diinginkan
+                    </label>
+                    <input
+                      id="katrol-min-input"
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="1"
+                      value={targetMin}
+                      onChange={(e) => setTargetMin(e.target.value)}
+                      placeholder="Contoh: 75"
+                      className="w-full bg-slate-50 border border-slate-200 text-slate-800 h-11 px-4 rounded-xl outline-none text-sm font-bold focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="katrol-max-input"
+                      className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5"
+                    >
+                      Nilai Terbesar Diinginkan
+                    </label>
+                    <input
+                      id="katrol-max-input"
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="1"
+                      value={targetMax}
+                      onChange={(e) => setTargetMax(e.target.value)}
+                      placeholder="Contoh: 95"
+                      className="w-full bg-slate-50 border border-slate-200 text-slate-800 h-11 px-4 rounded-xl outline-none text-sm font-bold focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleApplyKatrolKelas}
+                    disabled={loading || !rangeValidation.valid || filteredItems.length === 0}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white h-11 px-5 rounded-xl flex items-center justify-center shrink-0 shadow-sm font-bold gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    {loading ? 'Menyimpan...' : 'Terapkan Katrol'}
+                  </button>
+                </div>
+
+                {!rangeValidation.valid && rangeValidation.error && (
+                  <div
+                    role="alert"
+                    className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-sm font-medium flex items-center gap-2.5"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{rangeValidation.error}</span>
+                  </div>
+                )}
+
+                {rangeValidation.valid && katrolKelasResult.summaries.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
+                      Ringkasan Skala Per Kelas
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {katrolKelasResult.summaries.map((sum) => (
+                        <div
+                          key={sum.id_kelas}
+                          className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex flex-col gap-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-800 text-sm">{sum.namaKelas}</span>
+                            <span className="text-xs font-semibold text-slate-500">
+                              {sum.jumlahSiswa} siswa
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs font-semibold mt-0.5">
+                            <span className="text-slate-600">
+                              Asli: {sum.minAsli}–{sum.maxAsli}
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span className="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md font-bold">
+                              Baru: {sum.minBaru}–{sum.maxBaru}
+                            </span>
+                          </div>
+                          {sum.semuaSama && (
+                            <p className="text-[11px] text-amber-700 mt-0.5">
+                              Semua nilai asli di kelas ini sama ({sum.minAsli}); disesuaikan ke batas target.
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {errorMsg && (
+              <div
+                role="alert"
+                className="bg-rose-50 border-l-4 border-rose-500 p-4 rounded-r-xl shadow-sm flex items-center gap-3"
+              >
+                <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+                <p className="text-rose-800 font-medium text-sm">{errorMsg}</p>
+              </div>
+            )}
+
+            {successMsg && (
+              <div className="bg-emerald-50 border-l-4 border-emerald-500 p-4 rounded-r-xl shadow-sm flex items-center gap-3">
+                <CheckCircle className="w-5 h-5 text-emerald-500 shrink-0" />
+                <p className="text-emerald-800 font-medium text-sm">{successMsg}</p>
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
+              <table className="w-full text-left text-sm whitespace-nowrap text-slate-700">
+                <thead className="bg-slate-50 text-slate-800 border-b border-slate-200">
+                  <tr>
+                    <th className="px-6 py-4 font-semibold">Nama Siswa</th>
+                    <th className="px-6 py-4 font-semibold">Kelas</th>
+                    <th className="px-6 py-4 font-semibold text-center">Nilai Asli</th>
+                    {katrolMode === 'katrol_kelas' && (
+                      <th className="px-6 py-4 font-semibold text-center">
+                        Pratinjau Hasil Katrol
+                      </th>
+                    )}
+                    <th className="px-6 py-4 font-semibold text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredItems.map(({ raw: n, row }) => {
+                    const preview = previewMap.get(n.id);
+                    const hasKkm = selectedExamObj && selectedExamObj.nilai_kkm !== undefined;
+                    const kkm = hasKkm ? Number(selectedExamObj.nilai_kkm) : 0;
+
+                    return (
+                      <tr
+                        key={n.id}
+                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50"
+                      >
+                        <td className="px-6 py-4 font-medium text-slate-800">{row.namaSiswa}</td>
+                        <td className="px-6 py-4">
+                          <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                            {row.namaKelas}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-center">
+                          {katrolMode === 'individu' ? (
+                            <div className="flex flex-col gap-1 items-center justify-center">
+                              <div className="flex items-center justify-center gap-2">
+                                <input
+                                  aria-label={`Nilai asli ${row.namaSiswa}`}
+                                  type="number"
+                                  value={
+                                    editingNilai[n.id] !== undefined
+                                      ? editingNilai[n.id]
+                                      : n.nilai_asli
                                   }
-                                  return null;
-                               })()}
-                             </div>
-                           ) : (
-                             <div className="flex flex-col gap-1 items-center">
-                               <span className="bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-lg inline-block">
-                                 {n.nilai_asli}
-                               </span>
-                               {(() => {
-                                  const ujk = ujianList.find(u => u.id === selectedUjian);
-                                  if (ujk && ujk.nilai_kkm !== undefined) {
-                                     const kkm = Number(ujk.nilai_kkm);
-                                     const n_asli = Number(n.nilai_asli || 0);
-                                     const isPass = n_asli >= kkm;
-                                     return (
-                                       <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${isPass ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
-                                         KKTP: {kkm} {isPass ? '(Lulus)' : '(Remedial)'}
-                                       </span>
-                                     );
-                                  }
-                                  return null;
-                               })()}
-                             </div>
-                           )}
-                         </td>
-                         <td className="px-6 py-4 text-center">
-                           <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-1 rounded">
-                             {n.status}
-                           </span>
-                         </td>
-                       </tr>
-                     );
-                   })}
-                 </tbody>
-               </table>
-             </div>
-           </div>
+                                  onChange={(e) => handleEditNilai(n.id, e.target.value)}
+                                  className="bg-slate-50 border border-slate-200 text-slate-700 h-9 w-20 px-2 rounded-lg outline-none text-sm font-semibold focus:border-emerald-500 text-center"
+                                />
+                                {editingNilai[n.id] !== undefined &&
+                                  editingNilai[n.id] !== String(n.nilai_asli) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => saveIndividual(n)}
+                                      disabled={loading}
+                                      className="bg-emerald-100 hover:bg-emerald-200 text-emerald-700 h-9 px-3 rounded-lg flex items-center justify-center shrink-0 shadow-sm font-bold transition-colors disabled:opacity-50 text-xs gap-1 cursor-pointer"
+                                    >
+                                      <Save className="w-3 h-3" /> Simpan
+                                    </button>
+                                  )}
+                              </div>
+                              {hasKkm && (() => {
+                                const valSet =
+                                  editingNilai[n.id] !== undefined
+                                    ? Number(editingNilai[n.id] || 0)
+                                    : Number(n.nilai_asli || 0);
+                                const isPass = valSet >= kkm;
+                                return (
+                                  <span
+                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                      isPass
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-red-50 text-red-700'
+                                    }`}
+                                  >
+                                    KKTP: {kkm}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-1 items-center">
+                              <span className="bg-slate-100 text-slate-800 font-bold px-3 py-1 rounded-lg inline-block">
+                                {row.nilaiAsli}
+                              </span>
+                              {hasKkm && katrolMode !== 'katrol_kelas' && (() => {
+                                const isPass = row.nilaiAsli >= kkm;
+                                return (
+                                  <span
+                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                      isPass
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-red-50 text-red-700'
+                                    }`}
+                                  >
+                                    KKTP: {kkm} {isPass ? '(Lulus)' : '(Remedial)'}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+                          )}
+                        </td>
+
+                        {katrolMode === 'katrol_kelas' && (
+                          <td className="px-6 py-4 text-center">
+                            {preview ? (
+                              <div className="flex flex-col gap-1 items-center">
+                                <div className="flex items-center justify-center gap-2">
+                                  <span className="bg-emerald-100 text-emerald-800 font-black px-3 py-1 rounded-lg inline-block">
+                                    {preview.nilaiBaru}
+                                  </span>
+                                  <span
+                                    className={`text-xs font-bold px-2 py-0.5 rounded-md ${
+                                      preview.selisih > 0
+                                        ? 'bg-teal-50 text-teal-700'
+                                        : preview.selisih < 0
+                                        ? 'bg-amber-50 text-amber-700'
+                                        : 'bg-slate-100 text-slate-500'
+                                    }`}
+                                  >
+                                    {preview.selisih > 0
+                                      ? `+${preview.selisih}`
+                                      : preview.selisih === 0
+                                      ? '0'
+                                      : preview.selisih}
+                                  </span>
+                                </div>
+                                {hasKkm && (
+                                  <span
+                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                      preview.nilaiBaru >= kkm
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-red-50 text-red-700'
+                                    }`}
+                                  >
+                                    KKTP: {kkm} {preview.nilaiBaru >= kkm ? '(Lulus)' : '(Remedial)'}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400 italic">Rentang tidak valid</span>
+                            )}
+                          </td>
+                        )}
+
+                        <td className="px-6 py-4 text-center">
+                          <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">
+                            {n.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </div>
     </div>
   );
 }
+

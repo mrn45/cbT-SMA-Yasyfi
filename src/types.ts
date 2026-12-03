@@ -11,6 +11,7 @@ export interface User {
   id_mapel?: string;
   nama_kelas?: string;
   nama_mapel?: string;
+  mengajar?: { id_kelas: string; id_mapel: string }[];
 }
 
 export type QuestionType = 'PG' | 'PG_KOMPLEK';
