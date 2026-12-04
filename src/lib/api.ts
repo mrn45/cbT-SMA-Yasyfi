@@ -2,6 +2,7 @@ import { User, Ujian, Settings, Soal, DashboardStats } from '../types';
 import { db, auth } from './firebase';
 import { collection, doc, deleteDoc, getDocs, getDoc, setDoc, updateDoc, writeBatch, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { resolveExamScoringConfig, gradeExamSubmission } from './examGrading';
+import { resolveExamStartTimeMs } from './examTimer';
 
 const dPDF = 'data:application/pdf;base64,JVBERi0xLjcKCjEgMCBvYmogICUgZW50cnkgcG9pbnQKPDwKICAvVHlwZSAvQ2F0YWxvZwogIC9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKICAvVHlwZSAvUGFnZXMKICAvTWVkaWFCb3ggWyAwIDAgMjAwIDIwMCBdCiAgL0NvdW50IDEKICAvS2lkcyBbIDMgMCBSIF0KPj4KZW5kb2JqCgozIDAgb2JqCjw8CiAgL1R5cGUgL1BhZ2UKICAvUGFyZW50IDIgMCBSCiAgL1Jlc291cmNlcyA8PAogICAgL0ZvbnQgPDwKICAgICAgL0YxIDQgMCBSCgogICAgPj4KICA+PgogIC9Db250ZW50cyA1IDAgUgo+PgplbmRvYmoKCjQgMCBvYmoKPDwKICAvVHlwZSAvRm9udAogIC9TdWJ0eXBlIC9UeXBlMQogIC9CYXNlRm9udCAvVGltZXMtUm9tYW4KPj4KZW5kb2JqCgo1IDAgb2JqICAlIHBhZ2UgY29udGVudAo8PAogIC9MZW5ndGggNDQKPj4Kc3RyZWFtCkJUCjcwIDUwIFRECi9GMSAxMiBUZgooSGVsbG8sIHdvcmxkISkgVGoKRVQKZW5kc3RyZWFtCmVuZG9iagoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDEwIDAwMDAwIG4gCjAwMDAwMDAwNjggMDAwMDAgbiAKMDAwMDAwMDE2NyAwMDAwMCBuIAowMDAwMDAwMjk2IDAwMDAwIG4gCjAwMDAwMDAzODQgMDAwMDAgbiAKdHJhaWxlcgo8PAogIC9TaXplIDYKICAvUk9PVCAxIDAgUgo+PgpzdGFydHhyZWYKNDc5CiUlRU9GCg==';
 const pastTimeStr = new Date(Date.now() - 3600000).toISOString().slice(0, 16);
@@ -365,8 +366,8 @@ class FirestoreAPI {
         
         const exams = stUj.filter((u:any) => u.status === 'Aktif' && (u.id_kelas === 'ALL' || u.id_kelas === payload.id_kelas)).map((u:any) => ({
           ...u,
-          durasi: Number(u.durasi_menit) || Number(u.durasi) || 0,
-          min_kumpul: Number(u.min_kumpul) || 0,
+          durasi: Number(u.durasi_menit ?? u.durasi) || 0,
+          min_kumpul: Number(u.min_kumpul ?? u.minimal_waktu) || 0,
           jml_soal: Number(u.jml_soal) || 0,
           jml_essay: Number(u.jml_essay) || 0,
           jml_opsi: Number(u.jml_opsi) || 4,
@@ -392,22 +393,58 @@ class FirestoreAPI {
         const dtUjian = targetU2.data() || {};
         const mappedUjian = {
           ...dtUjian,
-          durasi: Number(dtUjian.durasi_menit) || Number(dtUjian.durasi) || 0,
-          min_kumpul: Number(dtUjian.min_kumpul) || 0,
+          durasi: Number(dtUjian.durasi_menit ?? dtUjian.durasi) || 0,
+          min_kumpul: Number(dtUjian.min_kumpul ?? dtUjian.minimal_waktu) || 0,
           jml_soal: Number(dtUjian.jml_soal) || 0,
           jml_essay: Number(dtUjian.jml_essay) || 0,
           jml_opsi: Number(dtUjian.jml_opsi) || 4,
         };
         
         let existingJawaban = {};
+        let resolvedStartMs = resolveExamStartTimeMs({
+          waktuMulai: dtUjian.waktu_mulai,
+          durasiMenit: mappedUjian.durasi,
+          minKumpulMenit: mappedUjian.min_kumpul,
+          studentStartTimeMs: null,
+        });
+
         if (chkProg.empty) {
           const total_soal = mappedUjian.jml_soal + mappedUjian.jml_essay;
-          await setDoc(doc(collection(db, 'progres')), { id_ujian: payload.id_ujian, id_siswa: payload.id_siswa, status: 'Sedang Mengerjakan', terjawab: 0, total_soal, jawaban_sementara: {} });
+          await setDoc(doc(collection(db, 'progres')), {
+            id_ujian: payload.id_ujian,
+            id_siswa: payload.id_siswa,
+            status: 'Sedang Mengerjakan',
+            terjawab: 0,
+            total_soal,
+            jawaban_sementara: {},
+            waktu_mulai_siswa: resolvedStartMs,
+          });
         } else {
-          existingJawaban = chkProg.docs[0].data().jawaban_sementara || {};
+          const existingProgDoc = chkProg.docs[0];
+          const existingProgData = existingProgDoc.data();
+          existingJawaban = existingProgData.jawaban_sementara || {};
+          resolvedStartMs = resolveExamStartTimeMs({
+            waktuMulai: dtUjian.waktu_mulai,
+            durasiMenit: mappedUjian.durasi,
+            minKumpulMenit: mappedUjian.min_kumpul,
+            studentStartTimeMs: existingProgData.waktu_mulai_siswa ?? null,
+          });
+          if (!existingProgData.waktu_mulai_siswa) {
+            await updateDoc(doc(db, 'progres', existingProgDoc.id), {
+              waktu_mulai_siswa: resolvedStartMs,
+            });
+          }
         }
         
-        return { success: true, data: { ujian: {id: targetU2.id, ...mappedUjian}, soal: qData, jawaban_sementara: existingJawaban } };
+        return {
+          success: true,
+          data: {
+            ujian: { id: targetU2.id, ...mappedUjian, waktu_mulai_siswa: resolvedStartMs },
+            soal: qData,
+            jawaban_sementara: existingJawaban,
+            waktu_mulai_siswa: resolvedStartMs,
+          },
+        };
 
       case 'update_terjawab':
         const pq = await getDocs(query(collection(db, 'progres'), where('id_ujian', '==', payload.id_ujian), where('id_siswa', '==', payload.id_siswa)));

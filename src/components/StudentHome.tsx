@@ -37,7 +37,8 @@ export function StudentHome({ onStartExam }: { onStartExam: (exam: Ujian) => voi
     if (startRes.success) {
       const examWithAnswers = {
         ...startRes.data.ujian,
-        jawaban_sementara: startRes.data.jawaban_sementara
+        jawaban_sementara: startRes.data.jawaban_sementara,
+        waktu_mulai_siswa: startRes.data.waktu_mulai_siswa ?? startRes.data.ujian?.waktu_mulai_siswa,
       };
       onStartExam(examWithAnswers);
     } else {
@@ -97,8 +98,11 @@ export function StudentHome({ onStartExam }: { onStartExam: (exam: Ujian) => voi
                   
                   <h4 className="font-semibold text-xl text-slate-900 mb-4">{u.judul}</h4>
                   
-                  <div className="flex gap-4 text-xs font-medium text-slate-500 border-t border-slate-200 pt-4">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-medium text-slate-500 border-t border-slate-200 pt-4">
                     <span className="flex items-center gap-1.5"><Clock className="w-4 h-4 text-slate-400" /> {u.durasi} Menit</span>
+                    {Number(u.min_kumpul) > 0 && (
+                      <span className="flex items-center gap-1.5 text-amber-600"><Lock className="w-3.5 h-3.5" /> Min. Kumpul {u.min_kumpul} Menit</span>
+                    )}
                     <span className="flex items-center gap-1.5"><FileText className="w-4 h-4 text-slate-400" /> {u.jml_soal} PG, {u.jml_essay} Ess</span>
                   </div>
                 </div>

@@ -22,6 +22,7 @@ export interface Ujian {
   id_kelas: string;
   judul: string;
   durasi: number;
+  durasi_menit?: number;
   target_nilai: number;
   status: 'Aktif' | 'Nonaktif';
   file_pdf: string;
@@ -29,6 +30,7 @@ export interface Ujian {
   jml_opsi: number;
   jml_essay: number;
   waktu_mulai: string;
+  waktu_mulai_siswa?: number;
   min_kumpul?: number;
   minimal_waktu?: number;
   nilai_kkm?: number;
