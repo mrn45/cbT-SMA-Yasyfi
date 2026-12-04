@@ -427,9 +427,25 @@ export function GenericView({ menu }: { menu: string }) {
          }
          toast('Semua peserta berhasil direset', 'success');
       } else if (deleteTarget.type === 'selesai_paksa') {
-         const res = await api.call('force_submit_peserta', { id_ujian: deleteTarget.id_ujian, id_siswa: deleteTarget.id_siswa });
+         const res = await api.call('force_submit_peserta', {
+           progres_id: deleteTarget.id,
+           id_ujian: deleteTarget.id_ujian,
+           id_siswa: deleteTarget.id_siswa,
+         });
          if (!res.success) throw new Error(res.message);
-         toast('Ujian siswa berhasil dihentikan paksa', 'success');
+         if (!realTimeRefresh) {
+           const refreshed = await api.call('get_progres', {});
+           if (refreshed.success) setData(refreshed.data || []);
+         }
+         if (user) {
+           api.call('add_activity_log', {
+             id_user: user.id || user.username,
+             nama_user: user.nama || user.username,
+             role: user.role,
+             aktivitas: `Menyelesaikan paksa ujian siswa ID: ${deleteTarget.id_siswa} (jawaban tersimpan ke Nilai Akhir)`,
+           });
+         }
+         toast('Peserta dipaksa selesai — semua jawaban tersimpan & terkirim ke Nilai Akhir', 'success');
       } else if (menu === 'monitor') {
          await deleteDoc(doc(db, 'progres', deleteTarget.id));
          const qs = await getDocs(query(collection(db, 'nilai'), where('id_siswa', '==', deleteTarget.id_siswa), where('id_ujian', '==', deleteTarget.id_ujian)));
@@ -678,7 +694,7 @@ export function GenericView({ menu }: { menu: string }) {
               {deleteTarget.type === 'kosongkan_data' ? 'Konfirmasi Kosongkan Data' : (deleteTarget.type === 'reset_semua' ? 'Konfirmasi Reset Semua' : (deleteTarget.type === 'selesai_paksa' ? 'Selesai Paksa' : (menu === 'monitor' ? 'Konfirmasi Reset' : 'Konfirmasi Hapus')))}
             </h3>
             <p className="text-sm text-slate-500 mb-6">
-              {deleteTarget.type === 'kosongkan_data' ? 'Yakin ingin mengosongkan seluruh data pada tabel ini? Aksi ini tidak dapat dikembalikan.' : (deleteTarget.type === 'reset_semua' ? 'Yakin ingin mereset seluruh ujian siswa di tabel ini? Aksi ini tidak dapat dikembalikan.' : (deleteTarget.type === 'selesai_paksa' ? 'Yakin ingin menyelesaikan ujian peserta ini secara paksa?' : (menu === 'monitor' ? 'Yakin ingin mereset ujian siswa ini dari awal?' : 'Yakin ingin menghapus data ini?')))}
+              {deleteTarget.type === 'kosongkan_data' ? 'Yakin ingin mengosongkan seluruh data pada tabel ini? Aksi ini tidak dapat dikembalikan.' : (deleteTarget.type === 'reset_semua' ? 'Yakin ingin mereset seluruh ujian siswa di tabel ini? Aksi ini tidak dapat dikembalikan.' : (deleteTarget.type === 'selesai_paksa' ? 'Yakin ingin menyelesaikan ujian peserta ini secara paksa? Status akan berubah menjadi Dipaksa Selesai dan semua jawaban tersimpan langsung dikirim ke Nilai Akhir.' : (menu === 'monitor' ? 'Yakin ingin mereset ujian siswa ini dari awal?' : 'Yakin ingin menghapus data ini?')))}
             </p>
             <div className="flex gap-3">
               <button onClick={() => setDeleteTarget(null)} className="flex-1 bg-slate-100 py-3 rounded-full hover:bg-slate-200 font-semibold text-slate-700 btn-touch">Batal</button>
@@ -919,8 +935,9 @@ export function GenericView({ menu }: { menu: string }) {
                               }
                             }}
                             className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${menu === 'ujian' && c === 'status' ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''} ${
-                            String(row[c]).toLowerCase() === 'aktif' || String(row[c]).toLowerCase() === 'selesai' || String(row[c]).toLowerCase() === 'sudah dikoreksi' ? 'bg-green-500/10 text-green-500 border border-green-500/20' :
-                            String(row[c]).toLowerCase() === 'mengerjakan' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
+                            String(row[c]).toLowerCase() === 'dipaksa selesai' ? 'bg-rose-500/10 text-rose-600 border border-rose-500/25' :
+                            String(row[c]).toLowerCase() === 'aktif' || String(row[c]).toLowerCase() === 'selesai' || String(row[c]).toLowerCase() === 'sudah dikoreksi' ? 'bg-green-500/10 text-green-600 border border-green-500/20' :
+                            String(row[c]).toLowerCase() === 'mengerjakan' || String(row[c]).toLowerCase() === 'sedang mengerjakan' ? 'bg-amber-500/10 text-amber-600 border border-amber-500/25' :
                             'bg-slate-100 text-slate-500 border border-slate-200'
                           }`}>
                             {String(row[c])}
@@ -1061,7 +1078,7 @@ export function GenericView({ menu }: { menu: string }) {
                         {menu === 'monitor' ? (
                           <div className="flex gap-2 justify-end">
                             {row.status === 'Sedang Mengerjakan' && (
-                              <button onClick={() => setDeleteTarget({ type: 'selesai_paksa', id_ujian: row.id_ujian, id_siswa: row.id_siswa })} className="text-red-600 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg text-xs font-semibold btn-touch transition-colors">Selesai Paksa</button>
+                              <button onClick={() => setDeleteTarget({ type: 'selesai_paksa', id: row.id, id_ujian: row.id_ujian, id_siswa: row.id_siswa })} className="text-red-600 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg text-xs font-semibold btn-touch transition-colors">Selesai Paksa</button>
                             )}
                             <button onClick={() => handleDelete(row)} className="text-orange-500 bg-orange-50 hover:bg-orange-100 px-3 py-1.5 rounded-lg text-xs font-semibold btn-touch transition-colors">Reset Peserta</button>
                           </div>

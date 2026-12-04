@@ -1,8 +1,14 @@
 import { User, Ujian, Settings, Soal, DashboardStats } from '../types';
 import { db, auth } from './firebase';
 import { collection, doc, deleteDoc, getDocs, getDoc, setDoc, updateDoc, writeBatch, query, where, onSnapshot, orderBy } from 'firebase/firestore';
-import { resolveExamScoringConfig, gradeExamSubmission } from './examGrading';
 import { resolveExamStartTimeMs } from './examTimer';
+import {
+  buildNilaiPayload,
+  countAnsweredQuestions,
+  mergeSavedAnswers,
+  STATUS_DIPAKSA_SELESAI,
+  STATUS_SELESAI,
+} from './forceSubmit';
 
 const dPDF = 'data:application/pdf;base64,JVBERi0xLjcKCjEgMCBvYmogICUgZW50cnkgcG9pbnQKPDwKICAvVHlwZSAvQ2F0YWxvZwogIC9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKICAvVHlwZSAvUGFnZXMKICAvTWVkaWFCb3ggWyAwIDAgMjAwIDIwMCBdCiAgL0NvdW50IDEKICAvS2lkcyBbIDMgMCBSIF0KPj4KZW5kb2JqCgozIDAgb2JqCjw8CiAgL1R5cGUgL1BhZ2UKICAvUGFyZW50IDIgMCBSCiAgL1Jlc291cmNlcyA8PAogICAgL0ZvbnQgPDwKICAgICAgL0YxIDQgMCBSCgogICAgPj4KICA+PgogIC9Db250ZW50cyA1IDAgUgo+PgplbmRvYmoKCjQgMCBvYmoKPDwKICAvVHlwZSAvRm9udAogIC9TdWJ0eXBlIC9UeXBlMQogIC9CYXNlRm9udCAvVGltZXMtUm9tYW4KPj4KZW5kb2JqCgo1IDAgb2JqICAlIHBhZ2UgY29udGVudAo8PAogIC9MZW5ndGggNDQKPj4Kc3RyZWFtCkJUCjcwIDUwIFRECi9GMSAxMiBUZgooSGVsbG8sIHdvcmxkISkgVGoKRVQKZW5kc3RyZWFtCmVuZG9iagoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDEwIDAwMDAwIG4gCjAwMDAwMDAwNjggMDAwMDAgbiAKMDAwMDAwMDE2NyAwMDAwMCBuIAowMDAwMDAwMjk2IDAwMDAwIG4gCjAwMDAwMDAzODQgMDAwMDAgbiAKdHJhaWxlcgo8PAogIC9TaXplIDYKICAvUk9PVCAxIDAgUgo+PgpzdGFydHhyZWYKNDc5CiUlRU9GCg==';
 const pastTimeStr = new Date(Date.now() - 3600000).toISOString().slice(0, 16);
@@ -453,79 +459,244 @@ class FirestoreAPI {
         }
         return { success: true };
 
-      case 'force_submit_peserta':
-        const fsQ = await getDocs(query(collection(db, 'progres'), where('id_ujian', '==', payload.id_ujian), where('id_siswa', '==', payload.id_siswa)));
-        if (!fsQ.empty) {
-          await updateDoc(doc(db, 'progres', fsQ.docs[0].id), { force_submit: true });
-        }
-        return { success: true };
-
-      case 'check_progres_status':
-        const cpQ = await getDocs(query(collection(db, 'progres'), where('id_ujian', '==', payload.id_ujian), where('id_siswa', '==', payload.id_siswa)));
-        if (!cpQ.empty) {
-          const progData = cpQ.docs[0].data();
-          if (progData.force_submit) {
-            return { success: true, force_submit: true };
+      case 'force_submit_peserta': {
+        const fsQ = await getDocs(
+          query(
+            collection(db, 'progres'),
+            where('id_ujian', '==', payload.id_ujian),
+            where('id_siswa', '==', payload.id_siswa)
+          )
+        );
+        const progDocs = [...fsQ.docs];
+        if (progDocs.length === 0 && payload.progres_id) {
+          const singleProg = await getDoc(doc(db, 'progres', payload.progres_id));
+          if (singleProg.exists()) {
+            progDocs.push(singleProg as any);
           }
         }
-        return { success: true, force_submit: false };
 
-      case 'sync_progres':
-        const cq = await getDocs(query(collection(db, 'progres'), where('id_ujian', '==', payload.id_ujian), where('id_siswa', '==', payload.id_siswa)));
-        if (!cq.empty) {
-          const progDoc = cq.docs[0];
-          const progData = progDoc.data();
-          if (progData.force_submit) {
-            return { success: true, force_submit: true };
-          }
-          const updates: any = {};
-          if (payload.terjawab !== undefined) updates.terjawab = payload.terjawab;
-          if (payload.jawaban !== undefined) updates.jawaban_sementara = payload.jawaban;
-          
-          if (Object.keys(updates).length > 0) {
-            await updateDoc(doc(db, 'progres', progDoc.id), updates);
-          }
+        // Gather all saved answers across matching progres docs
+        let savedAnswers: Record<string, string> = {};
+        for (const pDoc of progDocs) {
+          savedAnswers = mergeSavedAnswers(savedAnswers, pDoc.data().jawaban_sementara);
         }
-        return { success: true, force_submit: false };
+        if (payload.jawaban) {
+          savedAnswers = mergeSavedAnswers(savedAnswers, payload.jawaban);
+        }
 
-      case 'submit_ujian': {
+        // Load ujian & siswa to resolve class-specific answer keys
         const ujianDoc = await getDoc(doc(db, 'ujian', payload.id_ujian));
         const ujianData = ujianDoc.exists() ? ujianDoc.data() : {};
-        const jml_soal_pg = Number(ujianData.jml_soal) || 0;
 
         let studentKelasId = payload.id_kelas;
-        if (!studentKelasId && ujianData.id_kelas === 'ALL' && payload.id_siswa) {
+        if (!studentKelasId && payload.id_siswa) {
           const siswaDoc = await getDoc(doc(db, 'siswa', payload.id_siswa));
           if (siswaDoc.exists()) {
             studentKelasId = siswaDoc.data().id_kelas;
           }
         }
 
-        const { kunciJawaban, bobotJawaban, tipeSoal } = resolveExamScoringConfig(ujianData, studentKelasId);
-        const { benarPg: bn, score } = gradeExamSubmission({
-          jawaban: payload.jawaban || {},
-          jmlSoalPg: jml_soal_pg,
-          kunciJawaban,
-          bobotJawaban,
-          tipeSoal,
+        // Check existing nilai doc (idempotent upsert, preserving existing answers & manual grades)
+        const existingNilaiSnap = await getDocs(
+          query(
+            collection(db, 'nilai'),
+            where('id_ujian', '==', payload.id_ujian),
+            where('id_siswa', '==', payload.id_siswa)
+          )
+        );
+        if (!existingNilaiSnap.empty) {
+          savedAnswers = mergeSavedAnswers(
+            existingNilaiSnap.docs[0].data().jawaban_essay,
+            savedAnswers
+          );
+        }
+
+        const { nilaiPayload, normalizedAnswers, terjawab } = buildNilaiPayload({
+          idUjian: payload.id_ujian,
+          idSiswa: payload.id_siswa,
+          studentKelasId,
+          ujianData,
+          jawaban: savedAnswers,
+          status: STATUS_DIPAKSA_SELESAI,
         });
-        
-        await setDoc(doc(collection(db, 'nilai')), {
-          id_ujian: payload.id_ujian,
-          id_siswa: payload.id_siswa,
-          nilai_pg: score,
-          nilai_asli: score,
-          benar_pg: bn,
-          nilai_katrol: 0,
-          status: 'Selesai',
-          jawaban_essay: JSON.stringify(payload.jawaban),
-          status_koreksi: payload.jml_essay > 0 ? 'Belum Dikoreksi' : 'Tidak Ada Essay',
-          createdAt: Date.now()
+
+        if (existingNilaiSnap.empty) {
+          await setDoc(doc(collection(db, 'nilai')), nilaiPayload);
+        } else {
+          const existingDoc = existingNilaiSnap.docs[0];
+          const existingData = existingDoc.data();
+          const nilaiUpdates: Record<string, any> = {
+            ...nilaiPayload,
+            createdAt: existingData.createdAt ?? nilaiPayload.createdAt,
+          };
+          if (existingData.nilai_harian !== undefined) {
+            nilaiUpdates.nilai_harian = existingData.nilai_harian;
+          }
+          if (existingData.nilai_tugas !== undefined) {
+            nilaiUpdates.nilai_tugas = existingData.nilai_tugas;
+          }
+          if (Number(existingData.nilai_katrol) > 0) {
+            nilaiUpdates.nilai_katrol = existingData.nilai_katrol;
+          }
+          await updateDoc(doc(db, 'nilai', existingDoc.id), nilaiUpdates);
+        }
+
+        // Force-finish every matching progres document with status "Dipaksa Selesai"
+        const forcedAt = Date.now();
+        for (const pDoc of progDocs) {
+          await updateDoc(doc(db, 'progres', pDoc.id), {
+            status: STATUS_DIPAKSA_SELESAI,
+            force_submit: true,
+            jawaban_sementara: normalizedAnswers,
+            terjawab,
+            forced_at: forcedAt,
+          });
+        }
+
+        return {
+          success: true,
+          data: {
+            status: STATUS_DIPAKSA_SELESAI,
+            nilai_asli: nilaiPayload.nilai_asli,
+            benar_pg: nilaiPayload.benar_pg,
+            terjawab,
+          },
+          message: 'Peserta dipaksa selesai dan seluruh jawaban terkirim ke Nilai Akhir!',
+        };
+      }
+
+      case 'check_progres_status': {
+        const cpQ = await getDocs(
+          query(
+            collection(db, 'progres'),
+            where('id_ujian', '==', payload.id_ujian),
+            where('id_siswa', '==', payload.id_siswa)
+          )
+        );
+        if (!cpQ.empty) {
+          const progData = cpQ.docs[0].data();
+          if (progData.force_submit || progData.status === STATUS_DIPAKSA_SELESAI) {
+            return { success: true, force_submit: true };
+          }
+        }
+        return { success: true, force_submit: false };
+      }
+
+      case 'sync_progres': {
+        const cq = await getDocs(
+          query(
+            collection(db, 'progres'),
+            where('id_ujian', '==', payload.id_ujian),
+            where('id_siswa', '==', payload.id_siswa)
+          )
+        );
+        if (!cq.empty) {
+          const progDoc = cq.docs[0];
+          const progData = progDoc.data();
+          if (
+            progData.force_submit ||
+            progData.status === STATUS_DIPAKSA_SELESAI ||
+            progData.status === STATUS_SELESAI
+          ) {
+            return { success: true, force_submit: true };
+          }
+          const updates: any = {};
+          if (payload.terjawab !== undefined) updates.terjawab = payload.terjawab;
+          if (payload.jawaban !== undefined) updates.jawaban_sementara = payload.jawaban;
+
+          if (Object.keys(updates).length > 0) {
+            await updateDoc(doc(db, 'progres', progDoc.id), updates);
+          }
+        }
+        return { success: true, force_submit: false };
+      }
+
+      case 'submit_ujian': {
+        const ujianDoc = await getDoc(doc(db, 'ujian', payload.id_ujian));
+        const ujianData = ujianDoc.exists() ? ujianDoc.data() : {};
+
+        let studentKelasId = payload.id_kelas;
+        if (!studentKelasId && payload.id_siswa) {
+          const siswaDoc = await getDoc(doc(db, 'siswa', payload.id_siswa));
+          if (siswaDoc.exists()) {
+            studentKelasId = siswaDoc.data().id_kelas;
+          }
+        }
+
+        const [pR, existingNilaiSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, 'progres'),
+              where('id_ujian', '==', payload.id_ujian),
+              where('id_siswa', '==', payload.id_siswa)
+            )
+          ),
+          getDocs(
+            query(
+              collection(db, 'nilai'),
+              where('id_ujian', '==', payload.id_ujian),
+              where('id_siswa', '==', payload.id_siswa)
+            )
+          ),
+        ]);
+
+        // Merge server-saved answers and client answers so no answer is ever lost
+        let mergedAnswers: Record<string, string> = {};
+        let wasForced = Boolean(payload.forced);
+        for (const pDoc of pR.docs) {
+          const pd = pDoc.data();
+          mergedAnswers = mergeSavedAnswers(mergedAnswers, pd.jawaban_sementara);
+          if (pd.force_submit || pd.status === STATUS_DIPAKSA_SELESAI) {
+            wasForced = true;
+          }
+        }
+        if (!existingNilaiSnap.empty) {
+          const nd = existingNilaiSnap.docs[0].data();
+          mergedAnswers = mergeSavedAnswers(mergedAnswers, nd.jawaban_essay);
+          if (nd.status === STATUS_DIPAKSA_SELESAI) {
+            wasForced = true;
+          }
+        }
+        mergedAnswers = mergeSavedAnswers(mergedAnswers, payload.jawaban);
+
+        const finalStatus = wasForced ? STATUS_DIPAKSA_SELESAI : STATUS_SELESAI;
+        const { nilaiPayload, normalizedAnswers, terjawab } = buildNilaiPayload({
+          idUjian: payload.id_ujian,
+          idSiswa: payload.id_siswa,
+          studentKelasId,
+          ujianData,
+          jawaban: mergedAnswers,
+          status: finalStatus,
+          jmlEssayOverride: payload.jml_essay,
         });
-        
-        const pR = await getDocs(query(collection(db, 'progres'), where('id_ujian', '==', payload.id_ujian), where('id_siswa', '==', payload.id_siswa)));
-        if (!pR.empty) {
-          await updateDoc(doc(db, 'progres', pR.docs[0].id), { status: 'Selesai' });
+
+        if (existingNilaiSnap.empty) {
+          await setDoc(doc(collection(db, 'nilai')), nilaiPayload);
+        } else {
+          const existingDoc = existingNilaiSnap.docs[0];
+          const existingData = existingDoc.data();
+          const nilaiUpdates: Record<string, any> = {
+            ...nilaiPayload,
+            createdAt: existingData.createdAt ?? nilaiPayload.createdAt,
+          };
+          if (existingData.nilai_harian !== undefined) {
+            nilaiUpdates.nilai_harian = existingData.nilai_harian;
+          }
+          if (existingData.nilai_tugas !== undefined) {
+            nilaiUpdates.nilai_tugas = existingData.nilai_tugas;
+          }
+          if (Number(existingData.nilai_katrol) > 0) {
+            nilaiUpdates.nilai_katrol = existingData.nilai_katrol;
+          }
+          await updateDoc(doc(db, 'nilai', existingDoc.id), nilaiUpdates);
+        }
+
+        for (const pDoc of pR.docs) {
+          await updateDoc(doc(db, 'progres', pDoc.id), {
+            status: finalStatus,
+            jawaban_sementara: normalizedAnswers,
+            terjawab: countAnsweredQuestions(normalizedAnswers) || terjawab,
+          });
         }
         return { success: true, message: 'Lembar Jawaban Berhasil Terkirim!' };
       }

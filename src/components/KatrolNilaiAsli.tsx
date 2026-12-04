@@ -905,7 +905,13 @@ export default function KatrolNilaiAsli() {
                         )}
 
                         <td className="px-3 py-3.5 text-center">
-                          <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">
+                          <span
+                            className={`text-xs font-semibold px-2.5 py-1 rounded-md whitespace-nowrap ${
+                              String(row.status).toLowerCase() === 'dipaksa selesai'
+                                ? 'text-rose-600 bg-rose-50 border border-rose-200'
+                                : 'text-slate-500 bg-slate-100'
+                            }`}
+                          >
                             {row.status}
                           </span>
                         </td>

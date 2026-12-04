@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { Ujian } from '../types';
 import { useApp } from '../lib/context';
 import { api } from '../lib/api';
@@ -191,7 +191,10 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
   }, [submitting]);
 
   const forceSubmit = useCallback(
-    async (reason: string = 'Waktu habis, jawaban terkirim otomatis!') => {
+    async (
+      reason: string = 'Waktu habis, jawaban terkirim otomatis!',
+      options?: { forced?: boolean }
+    ) => {
       if (submittingRef.current) return;
       submittingRef.current = true;
       setSubmitting(true);
@@ -201,6 +204,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
         id_kelas: user?.id_kelas,
         jawaban: answersRef.current,
         jml_essay: liveExam.jml_essay,
+        forced: Boolean(options?.forced),
       });
       if (res.success) {
         localforage.removeItem(`exam_${liveExam.id}_${user?.id_siswa}`);
@@ -215,6 +219,41 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
     },
     [liveExam.id, liveExam.jml_essay, onComplete, startStorageKey, user?.id_kelas, user?.id_siswa]
   );
+
+  // Real-time listener for Live Monitor "Selesai Paksa" so student screen finishes immediately
+  useEffect(() => {
+    if (!exam?.id || !user?.id_siswa) return;
+    const progQuery = query(
+      collection(db, 'progres'),
+      where('id_ujian', '==', exam.id),
+      where('id_siswa', '==', user.id_siswa)
+    );
+    const unsub = onSnapshot(
+      progQuery,
+      (snap) => {
+        if (snap.empty) return;
+        const isForced = snap.docs.some((d) => {
+          const pd = d.data();
+          return Boolean(pd.force_submit) || pd.status === 'Dipaksa Selesai';
+        });
+        if (isForced && !hasAutoSubmittedRef.current) {
+          hasAutoSubmittedRef.current = true;
+          forceSubmit(
+            'Ujian Anda diselesaikan paksa oleh Pengawas. Semua jawaban telah tersimpan ke Nilai Akhir.',
+            { forced: true }
+          );
+        }
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, 'progres');
+        } catch {
+          // Structured context already logged
+        }
+      }
+    );
+    return () => unsub();
+  }, [exam?.id, user?.id_siswa, forceSubmit]);
 
   // Trigger auto-submit cleanly once when exam duration reaches 0
   useEffect(() => {
@@ -257,7 +296,10 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
           jawaban: answers
         }).then(res => {
           if (res && res.force_submit) {
-            forceSubmit('Pengawas menghentikan ujian Anda secara otomatis.');
+            forceSubmit(
+              'Ujian Anda diselesaikan paksa oleh Pengawas. Semua jawaban telah tersimpan ke Nilai Akhir.',
+              { forced: true }
+            );
             return;
           }
           if (res && res.success) {
