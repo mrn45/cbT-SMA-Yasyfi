@@ -10,11 +10,15 @@ import {
   Sparkles,
   ArrowRight,
   SlidersHorizontal,
+  Info,
 } from 'lucide-react';
 import { useApp } from '../lib/context';
 import {
+  applyMassalNilaiAkhir,
   calculateClassKatrol,
-  computeNilaiAkhir,
+  hasHarianAndTugas,
+  parseOptionalScore,
+  resolveCurrentNilaiAkhir,
   validateKatrolRange,
   KatrolRowInput,
 } from '../lib/katrolKelas';
@@ -30,7 +34,7 @@ export default function KatrolNilaiAsli() {
   const [selectedKelas, setSelectedKelas] = useState('ALL');
   const [nilaiList, setNilaiList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [katrolType, setKatrolType] = useState('tambah'); // 'tambah' or 'persen'
+  const [katrolType, setKatrolType] = useState<'tambah' | 'persen'>('tambah');
   const [katrolValue, setKatrolValue] = useState(10);
   const [targetMin, setTargetMin] = useState('75');
   const [targetMax, setTargetMax] = useState('95');
@@ -45,8 +49,8 @@ export default function KatrolNilaiAsli() {
       uQ,
       (snap) => {
         let exams = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        if (user?.role === 'Pengawas' && (user as any)?.mengajar && Array.isArray((user as any).mengajar)) {
-          const allowedMapel = (user as any).mengajar.map((m: any) => m.id_mapel);
+        if (user?.role === 'Pengawas' && user.mengajar && Array.isArray(user.mengajar)) {
+          const allowedMapel = user.mengajar.map((m) => m.id_mapel);
           const isAllMapel = allowedMapel.includes('ALL');
           if (!isAllMapel) {
             exams = exams.filter((ex: any) => allowedMapel.includes(ex.id_mapel));
@@ -70,12 +74,12 @@ export default function KatrolNilaiAsli() {
     const unsubK = onSnapshot(
       kQ,
       (snap) => {
-        let kelasData = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        if (user?.role === 'Pengawas' && (user as any)?.mengajar && Array.isArray((user as any).mengajar)) {
-          const allowedKelas = (user as any).mengajar.map((m: any) => m.id_kelas);
+        let kelasData = snap.docs.map((d) => ({ id: String(d.id), ...d.data() }));
+        if (user?.role === 'Pengawas' && user.mengajar && Array.isArray(user.mengajar)) {
+          const allowedKelas = user.mengajar.map((m) => String(m.id_kelas));
           const isAllKelas = allowedKelas.includes('ALL');
           if (!isAllKelas) {
-            kelasData = kelasData.filter((k: any) => allowedKelas.includes(k.id));
+            kelasData = kelasData.filter((k: any) => allowedKelas.includes(String(k.id)));
           }
         }
         setKelasList(kelasData);
@@ -109,7 +113,7 @@ export default function KatrolNilaiAsli() {
   const siswaMap = useMemo(() => {
     const map = new Map<string, any>();
     for (const s of siswaList) {
-      map.set(s.id, s);
+      map.set(String(s.id), s);
       if (s.nis) map.set(String(s.nis), s);
       if (s.username) map.set(String(s.username), s);
     }
@@ -119,39 +123,56 @@ export default function KatrolNilaiAsli() {
   const kelasMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const k of kelasList) {
-      map.set(k.id, k.nama || k.id);
+      map.set(String(k.id), k.nama || String(k.id));
     }
     return map;
   }, [kelasList]);
 
-  // Filter nilai rows permitted for this Pengawas and enrich with student/class info
+  const selectedExamObj = useMemo(
+    () => ujianList.find((u) => u.id === selectedUjian),
+    [ujianList, selectedUjian]
+  );
+
+  // Include ALL permitted students across ALL classes (never hide a class when harian/tugas is empty)
   const enrichedNilai = useMemo(() => {
-    const mengajar = (user as any)?.mengajar;
+    const mengajar = user?.mengajar;
     const restrictKelas =
       user?.role === 'Pengawas' &&
       Array.isArray(mengajar) &&
-      !mengajar.some((m: any) => m.id_kelas === 'ALL');
-    const allowedKelasIds = restrictKelas ? new Set(mengajar.map((m: any) => m.id_kelas)) : null;
+      !mengajar.some((m) => String(m.id_kelas) === 'ALL');
+    const allowedKelasIds = restrictKelas
+      ? new Set(mengajar.map((m) => String(m.id_kelas)))
+      : null;
 
     return nilaiList
       .map((n) => {
-        const sInfo = siswaMap.get(n.id_siswa) || { nama: n.id_siswa, id_kelas: '' };
-        const id_kelas = sInfo.id_kelas || '__TANPA_KELAS__';
+        const sInfo = siswaMap.get(String(n.id_siswa)) || { nama: n.id_siswa, id_kelas: '' };
+        const id_kelas = sInfo.id_kelas !== undefined && sInfo.id_kelas !== null && String(sInfo.id_kelas).trim() !== ''
+          ? String(sInfo.id_kelas)
+          : '__TANPA_KELAS__';
         const namaKelas =
           id_kelas === '__TANPA_KELAS__'
             ? 'Tanpa Kelas'
             : kelasMap.get(id_kelas) || id_kelas;
+        const ready = hasHarianAndTugas(n);
+        const nilaiUjian = Number(n.nilai_asli ?? 0);
+        const nilaiHarian = parseOptionalScore(n.nilai_harian);
+        const nilaiTugas = parseOptionalScore(n.nilai_tugas);
+        const nilaiAkhir = resolveCurrentNilaiAkhir(n);
+
         return {
           raw: n,
           row: {
             id: n.id,
-            id_siswa: n.id_siswa,
-            namaSiswa: sInfo.nama || n.id_siswa,
+            id_siswa: String(n.id_siswa),
+            namaSiswa: sInfo.nama || String(n.id_siswa),
             id_kelas,
             namaKelas,
-            nilaiAsli: Number(n.nilai_asli ?? 0),
-            nilaiHarian: parseFloat(n.nilai_harian ?? '0') || 0,
-            nilaiTugas: parseFloat(n.nilai_tugas ?? '0') || 0,
+            nilaiUjian,
+            nilaiHarian,
+            nilaiTugas,
+            nilaiAkhir,
+            hasHarianTugas: ready,
             status: n.status || '-',
           } as KatrolRowInput,
         };
@@ -169,16 +190,25 @@ export default function KatrolNilaiAsli() {
       });
   }, [nilaiList, siswaMap, kelasMap, user]);
 
-  // Available classes present in the selected exam's results
+  // Show ALL permitted classes from master kelasList (filtered by exam target class if not ALL) + any class present in nilai
   const availableKelasOptions = useMemo(() => {
     const map = new Map<string, string>();
+    const examKelas = selectedExamObj ? String(selectedExamObj.id_kelas || 'ALL') : 'ALL';
+
+    for (const k of kelasList) {
+      const kId = String(k.id);
+      if (examKelas === 'ALL' || examKelas === kId) {
+        map.set(kId, k.nama || kId);
+      }
+    }
     for (const item of enrichedNilai) {
       map.set(item.row.id_kelas, item.row.namaKelas);
     }
+
     return Array.from(map.entries())
       .map(([id, nama]) => ({ id, nama }))
       .sort((a, b) => a.nama.localeCompare(b.nama, 'id', { numeric: true }));
-  }, [enrichedNilai]);
+  }, [kelasList, enrichedNilai, selectedExamObj]);
 
   // Keep selectedKelas valid when exam changes
   useEffect(() => {
@@ -195,6 +225,11 @@ export default function KatrolNilaiAsli() {
     if (selectedKelas === 'ALL') return enrichedNilai;
     return enrichedNilai.filter((item) => item.row.id_kelas === selectedKelas);
   }, [enrichedNilai, selectedKelas]);
+
+  const missingKomponenCount = useMemo(
+    () => filteredItems.filter((item) => !item.row.hasHarianTugas).length,
+    [filteredItems]
+  );
 
   const rangeValidation = useMemo(
     () => validateKatrolRange(targetMin, targetMax),
@@ -220,11 +255,7 @@ export default function KatrolNilaiAsli() {
     return map;
   }, [katrolKelasResult.previews]);
 
-  const selectedExamObj = useMemo(
-    () => ujianList.find((u) => u.id === selectedUjian),
-    [ujianList, selectedUjian]
-  );
-
+  // Penyesuaian Massal: adjusts ONLY nilai_katrol (Nilai Akhir), preserving nilai_asli/harian/tugas
   const handleApplyKatrol = async () => {
     if (filteredItems.length === 0) return;
     setLoading(true);
@@ -232,25 +263,10 @@ export default function KatrolNilaiAsli() {
     setErrorMsg('');
     try {
       const batch = writeBatch(db);
-      filteredItems.forEach(({ raw }) => {
-        const currentAsli = Number(raw.nilai_asli || 0);
-        let newAsli = currentAsli;
-        if (katrolType === 'tambah') {
-          newAsli += Number(katrolValue);
-        } else if (katrolType === 'persen') {
-          newAsli += Math.round(currentAsli * (Number(katrolValue) / 100));
-        }
-        newAsli = Math.max(0, Math.min(100, Math.round(newAsli)));
-
-        const nilai_katrol = computeNilaiAkhir(
-          newAsli,
-          parseFloat(raw.nilai_harian ?? '0') || 0,
-          parseFloat(raw.nilai_tugas ?? '0') || 0
-        );
-
-        batch.update(doc(db, 'nilai', raw.id), {
-          nilai_asli: newAsli,
-          nilai_katrol,
+      filteredItems.forEach(({ row }) => {
+        const newNilaiAkhir = applyMassalNilaiAkhir(row.nilaiAkhir, katrolType, Number(katrolValue));
+        batch.update(doc(db, 'nilai', row.id), {
+          nilai_katrol: newNilaiAkhir,
         });
       });
 
@@ -260,22 +276,23 @@ export default function KatrolNilaiAsli() {
           id_user: user.id,
           nama_user: user.nama,
           role: user.role,
-          aktivitas: `Penyesuaian massal nilai asli (${katrolType === 'tambah' ? '+' + katrolValue + ' poin' : '+' + katrolValue + '%'}) untuk ${filteredItems.length} peserta`,
+          aktivitas: `Penyesuaian massal nilai akhir (${katrolType === 'tambah' ? '+' + katrolValue + ' poin' : '+' + katrolValue + '%'}) untuk ${filteredItems.length} peserta`,
         });
       }
-      setSuccessMsg(`Berhasil mengkatrol nilai asli untuk ${filteredItems.length} peserta.`);
+      setSuccessMsg(`Berhasil menyesuaikan nilai akhir untuk ${filteredItems.length} peserta.`);
       setTimeout(() => setSuccessMsg(''), 5000);
     } catch (err) {
-      setErrorMsg('Gagal memproses penyesuaian nilai massal. Silakan coba lagi.');
+      setErrorMsg('Gagal memproses penyesuaian nilai akhir massal. Silakan coba lagi.');
       try {
         handleFirestoreError(err, OperationType.UPDATE, 'nilai');
       } catch {
-        // Error already logged with structured context
+        // Structured context already logged
       }
     }
     setLoading(false);
   };
 
+  // Katrol Nilai Kelas: scales ONLY nilai_katrol (Nilai Akhir) per class, preserving nilai_asli/harian/tugas
   const handleApplyKatrolKelas = async () => {
     setErrorMsg('');
     setSuccessMsg('');
@@ -285,7 +302,7 @@ export default function KatrolNilaiAsli() {
       return;
     }
     if (katrolKelasResult.previews.length === 0) {
-      setErrorMsg('Tidak ada data nilai pada kelas yang dipilih.');
+      setErrorMsg('Tidak ada data nilai akhir yang siap dikatrol pada kelas yang dipilih.');
       return;
     }
 
@@ -294,8 +311,7 @@ export default function KatrolNilaiAsli() {
       const batch = writeBatch(db);
       katrolKelasResult.previews.forEach((p) => {
         batch.update(doc(db, 'nilai', p.id), {
-          nilai_asli: p.nilaiBaru,
-          nilai_katrol: p.nilaiKatrolAkhir,
+          nilai_katrol: p.nilaiBaru,
         });
       });
 
@@ -311,20 +327,20 @@ export default function KatrolNilaiAsli() {
           id_user: user.id,
           nama_user: user.nama,
           role: user.role,
-          aktivitas: `Katrol nilai sempurna rentang ${targetMin}–${targetMax} pada ${kelasLabel} (${katrolKelasResult.previews.length} peserta)`,
+          aktivitas: `Katrol nilai akhir sempurna rentang ${targetMin}–${targetMax} pada ${kelasLabel} (${katrolKelasResult.previews.length} peserta)`,
         });
       }
 
       setSuccessMsg(
-        `Berhasil menerapkan katrol nilai sempurna (${targetMin}–${targetMax}) pada ${kelasLabel} untuk ${katrolKelasResult.previews.length} peserta.`
+        `Berhasil menerapkan katrol nilai akhir sempurna (${targetMin}–${targetMax}) pada ${kelasLabel} untuk ${katrolKelasResult.previews.length} peserta.`
       );
       setTimeout(() => setSuccessMsg(''), 6000);
     } catch (err) {
-      setErrorMsg('Gagal menyimpan hasil katrol nilai kelas. Silakan coba lagi.');
+      setErrorMsg('Gagal menyimpan hasil katrol nilai akhir kelas. Silakan coba lagi.');
       try {
         handleFirestoreError(err, OperationType.UPDATE, 'nilai');
       } catch {
-        // Error already logged with structured context
+        // Structured context already logged
       }
     }
     setLoading(false);
@@ -334,54 +350,48 @@ export default function KatrolNilaiAsli() {
     setEditingNilai((prev) => ({ ...prev, [id]: val }));
   };
 
-  const saveIndividual = async (n: any) => {
-    const valStr = editingNilai[n.id];
+  // Penyesuaian Individu: adjusts ONLY nilai_katrol (Nilai Akhir), preserving nilai_asli/harian/tugas
+  const saveIndividual = async (row: KatrolRowInput) => {
+    const valStr = editingNilai[row.id];
     if (valStr === undefined) return;
-    let newAsli = parseInt(valStr, 10);
-    if (isNaN(newAsli)) return;
-    newAsli = Math.max(0, Math.min(100, newAsli));
+    let newNilaiAkhir = parseInt(valStr, 10);
+    if (isNaN(newNilaiAkhir)) return;
+    newNilaiAkhir = Math.max(0, Math.min(100, newNilaiAkhir));
 
     setLoading(true);
     setErrorMsg('');
     try {
-      const nilai_katrol = computeNilaiAkhir(
-        newAsli,
-        parseFloat(n.nilai_harian ?? '0') || 0,
-        parseFloat(n.nilai_tugas ?? '0') || 0
-      );
-
-      await updateDoc(doc(db, 'nilai', n.id), {
-        nilai_asli: newAsli,
-        nilai_katrol,
+      await updateDoc(doc(db, 'nilai', row.id), {
+        nilai_katrol: newNilaiAkhir,
       });
-      setSuccessMsg('Berhasil memperbarui nilai untuk satu peserta.');
+      setSuccessMsg(`Berhasil memperbarui nilai akhir untuk ${row.namaSiswa}.`);
       setTimeout(() => setSuccessMsg(''), 3000);
       setEditingNilai((prev) => {
         const next = { ...prev };
-        delete next[n.id];
+        delete next[row.id];
         return next;
       });
     } catch (err) {
-      setErrorMsg('Gagal menyimpan perubahan nilai peserta.');
+      setErrorMsg('Gagal menyimpan perubahan nilai akhir peserta.');
       try {
-        handleFirestoreError(err, OperationType.UPDATE, `nilai/${n.id}`);
+        handleFirestoreError(err, OperationType.UPDATE, `nilai/${row.id}`);
       } catch {
-        // Error already logged with structured context
+        // Structured context already logged
       }
     }
     setLoading(false);
   };
 
   return (
-    <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-100 overflow-hidden w-full max-w-5xl">
+    <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-100 overflow-hidden w-full max-w-6xl">
       <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 md:px-8 py-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-black flex items-center gap-3">
             <Scale className="w-7 h-7" />
-            Penyesuaian Nilai Ujian
+            Penyesuaian Nilai Akhir
           </h2>
           <p className="text-emerald-100 font-medium text-sm mt-1">
-            Penyesuaian nilai asli secara massal, individu, atau katrol nilai sempurna per kelas
+            Penyesuaian nilai akhir (yang sudah diinput nilai harian &amp; tugas) tanpa mengubah nilai ujian asli
           </p>
         </div>
 
@@ -393,6 +403,7 @@ export default function KatrolNilaiAsli() {
               onChange={(e) => {
                 setSelectedUjian(e.target.value);
                 setSelectedKelas('ALL');
+                setEditingNilai({});
                 setSuccessMsg('');
                 setErrorMsg('');
               }}
@@ -440,19 +451,28 @@ export default function KatrolNilaiAsli() {
           <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
             <Scale className="w-16 h-16 text-slate-300 mx-auto mb-4" />
             <p className="text-slate-500 font-bold">
-              Silahkan pilih ujian di atas untuk menyesuaikan nilai asli.
+              Silahkan pilih ujian di atas untuk menyesuaikan nilai akhir siswa.
             </p>
           </div>
         ) : enrichedNilai.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
             <AlertCircle className="w-16 h-16 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-500 font-bold">Belum ada nilai untuk ujian ini.</p>
+            <p className="text-slate-500 font-bold">Belum ada data nilai untuk ujian ini.</p>
           </div>
         ) : (
           <div className="space-y-6">
+            {missingKomponenCount > 0 && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl text-sm flex items-start gap-3">
+                <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <p>
+                  <span className="font-bold">{missingKomponenCount} siswa</span> belum memiliki input Nilai Harian &amp; Tugas (ditandai <span className="font-bold">—</span>). Nilai Akhir yang digunakan saat ini tetap terbaca dari data Nilai Akhir tersimpan; Anda dapat melengkapi Harian &amp; Tugas di menu <span className="font-bold">Nilai Akhir</span> bila diperlukan.
+                </p>
+              </div>
+            )}
+
             <div
               role="tablist"
-              aria-label="Mode Penyesuaian Nilai"
+              aria-label="Mode Penyesuaian Nilai Akhir"
               className="flex flex-wrap border-b border-slate-200 mb-6 gap-6"
             >
               <button
@@ -509,9 +529,9 @@ export default function KatrolNilaiAsli() {
             {katrolMode === 'massal' ? (
               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center gap-4">
                 <div className="flex-1">
-                  <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Massal</h3>
+                  <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Massal Nilai Akhir</h3>
                   <p className="text-slate-500 text-sm">
-                    Tambahkan poin nilai asli ke peserta yang tampil. Tipe: Poin Fix atau Persentase.
+                    Tambahkan poin atau persentase langsung ke Nilai Akhir seluruh siswa yang tampil (nilai ujian, harian, dan tugas tetap utuh).
                   </p>
                 </div>
 
@@ -519,7 +539,7 @@ export default function KatrolNilaiAsli() {
                   <select
                     aria-label="Tipe Penyesuaian Massal"
                     value={katrolType}
-                    onChange={(e) => setKatrolType(e.target.value)}
+                    onChange={(e) => setKatrolType(e.target.value as 'tambah' | 'persen')}
                     className="bg-slate-50 border border-slate-200 text-slate-700 h-11 px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500"
                   >
                     <option value="tambah">+ Tambah Poin</option>
@@ -546,9 +566,9 @@ export default function KatrolNilaiAsli() {
               </div>
             ) : katrolMode === 'individu' ? (
               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Individu</h3>
+                <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Individu Nilai Akhir</h3>
                 <p className="text-slate-500 text-sm">
-                  Ubah dan simpan nilai asli peserta ujian secara individu dengan memasukkan nilai langsung pada tabel.
+                  Ubah dan simpan Nilai Akhir peserta secara individu langsung pada kolom Nilai Akhir di tabel (nilai ujian, harian, dan tugas tidak berubah).
                 </p>
               </div>
             ) : (
@@ -557,14 +577,14 @@ export default function KatrolNilaiAsli() {
                   <div>
                     <h3 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                       <SlidersHorizontal className="w-5 h-5 text-emerald-600 shrink-0" />
-                      <span>Katrol Nilai Sempurna (Per Kelas)</span>
+                      <span>Katrol Nilai Akhir Sempurna (Per Kelas)</span>
                     </h3>
                     <p className="text-slate-500 text-sm mt-1">
-                      Menyesuaikan nilai seluruh siswa dalam satu kelas secara proporsional dari nilai terendah hingga nilai terbesar yang diinginkan.
+                      Menyesuaikan Nilai Akhir seluruh siswa dalam satu kelas secara proporsional dari nilai terendah hingga nilai terbesar yang diinginkan tanpa mengubah nilai ujian.
                     </p>
                   </div>
                   <div className="bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-2.5 text-xs text-emerald-800 font-mono overflow-x-auto">
-                    Rumus: N = MinTarget + ((X − MinKelas) / (MaxKelas − MinKelas)) × (MaxTarget − MinTarget)
+                    Rumus: NA_Baru = MinTarget + ((NA − MinKelas) / (MaxKelas − MinKelas)) × (MaxTarget − MinTarget)
                   </div>
                 </div>
 
@@ -655,7 +675,7 @@ export default function KatrolNilaiAsli() {
                 {rangeValidation.valid && katrolKelasResult.summaries.length > 0 && (
                   <div className="pt-2 border-t border-slate-100">
                     <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-                      Ringkasan Skala Per Kelas
+                      Ringkasan Skala Nilai Akhir Per Kelas
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {katrolKelasResult.summaries.map((sum) => (
@@ -671,7 +691,7 @@ export default function KatrolNilaiAsli() {
                           </div>
                           <div className="flex items-center gap-2 text-xs font-semibold mt-0.5">
                             <span className="text-slate-600">
-                              Asli: {sum.minAsli}–{sum.maxAsli}
+                              Nilai Akhir: {sum.minAkhir}–{sum.maxAkhir}
                             </span>
                             <ArrowRight className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             <span className="text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md font-bold">
@@ -680,7 +700,7 @@ export default function KatrolNilaiAsli() {
                           </div>
                           {sum.semuaSama && (
                             <p className="text-[11px] text-amber-700 mt-0.5">
-                              Semua nilai asli di kelas ini sama ({sum.minAsli}); disesuaikan ke batas target.
+                              Semua nilai akhir di kelas ini sama ({sum.minAkhir}); disesuaikan ke batas target.
                             </p>
                           )}
                         </div>
@@ -712,54 +732,87 @@ export default function KatrolNilaiAsli() {
               <table className="w-full text-left text-sm whitespace-nowrap text-slate-700">
                 <thead className="bg-slate-50 text-slate-800 border-b border-slate-200">
                   <tr>
-                    <th className="px-6 py-4 font-semibold">Nama Siswa</th>
-                    <th className="px-6 py-4 font-semibold">Kelas</th>
-                    <th className="px-6 py-4 font-semibold text-center">Nilai Asli</th>
+                    <th className="px-4 py-3.5 font-semibold">Nama Siswa</th>
+                    <th className="px-3 py-3.5 font-semibold">Kelas</th>
+                    <th className="px-3 py-3.5 font-semibold text-center">Ujian</th>
+                    <th className="px-3 py-3.5 font-semibold text-center">Harian</th>
+                    <th className="px-3 py-3.5 font-semibold text-center">Tugas</th>
+                    <th className="px-3 py-3.5 font-semibold text-center">Nilai Akhir</th>
                     {katrolMode === 'katrol_kelas' && (
-                      <th className="px-6 py-4 font-semibold text-center">
-                        Pratinjau Hasil Katrol
+                      <th className="px-3 py-3.5 font-semibold text-center">
+                        Pratinjau Baru
                       </th>
                     )}
-                    <th className="px-6 py-4 font-semibold text-center">Status</th>
+                    <th className="px-3 py-3.5 font-semibold text-center">Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredItems.map(({ raw: n, row }) => {
-                    const preview = previewMap.get(n.id);
+                  {filteredItems.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={katrolMode === 'katrol_kelas' ? 8 : 7}
+                        className="px-6 py-12 text-center text-slate-400 font-semibold"
+                      >
+                        Belum ada data nilai pada kelas yang dipilih.
+                      </td>
+                    </tr>
+                  ) : filteredItems.map(({ row }) => {
+                    const preview = previewMap.get(row.id);
                     const hasKkm = selectedExamObj && selectedExamObj.nilai_kkm !== undefined;
                     const kkm = hasKkm ? Number(selectedExamObj.nilai_kkm) : 0;
 
                     return (
                       <tr
-                        key={n.id}
+                        key={row.id}
                         className="border-b border-slate-100 last:border-0 hover:bg-slate-50/50"
                       >
-                        <td className="px-6 py-4 font-medium text-slate-800">{row.namaSiswa}</td>
-                        <td className="px-6 py-4">
+                        <td className="px-4 py-3.5 font-medium text-slate-800">{row.namaSiswa}</td>
+                        <td className="px-3 py-3.5">
                           <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
                             {row.namaKelas}
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-center">
+                        <td className="px-3 py-3.5 text-center">
+                          <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">
+                            {row.nilaiUjian}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3.5 text-center text-xs font-semibold text-slate-600">
+                          {row.nilaiHarian !== null ? (
+                            row.nilaiHarian
+                          ) : (
+                            <span className="text-amber-500 font-bold" title="Belum diinput">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3.5 text-center text-xs font-semibold text-slate-600">
+                          {row.nilaiTugas !== null ? (
+                            row.nilaiTugas
+                          ) : (
+                            <span className="text-amber-500 font-bold" title="Belum diinput">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3.5 text-center">
                           {katrolMode === 'individu' ? (
                             <div className="flex flex-col gap-1 items-center justify-center">
                               <div className="flex items-center justify-center gap-2">
                                 <input
-                                  aria-label={`Nilai asli ${row.namaSiswa}`}
+                                  aria-label={`Nilai akhir ${row.namaSiswa}`}
                                   type="number"
+                                  min={0}
+                                  max={100}
                                   value={
-                                    editingNilai[n.id] !== undefined
-                                      ? editingNilai[n.id]
-                                      : n.nilai_asli
+                                    editingNilai[row.id] !== undefined
+                                      ? editingNilai[row.id]
+                                      : row.nilaiAkhir
                                   }
-                                  onChange={(e) => handleEditNilai(n.id, e.target.value)}
-                                  className="bg-slate-50 border border-slate-200 text-slate-700 h-9 w-20 px-2 rounded-lg outline-none text-sm font-semibold focus:border-emerald-500 text-center"
+                                  onChange={(e) => handleEditNilai(row.id, e.target.value)}
+                                  className="bg-slate-50 border border-slate-200 text-slate-800 h-9 w-20 px-2 rounded-lg outline-none text-sm font-bold focus:border-emerald-500 text-center"
                                 />
-                                {editingNilai[n.id] !== undefined &&
-                                  editingNilai[n.id] !== String(n.nilai_asli) && (
+                                {editingNilai[row.id] !== undefined &&
+                                  editingNilai[row.id] !== String(row.nilaiAkhir) && (
                                     <button
                                       type="button"
-                                      onClick={() => saveIndividual(n)}
+                                      onClick={() => saveIndividual(row)}
                                       disabled={loading}
                                       className="bg-emerald-100 hover:bg-emerald-200 text-emerald-700 h-9 px-3 rounded-lg flex items-center justify-center shrink-0 shadow-sm font-bold transition-colors disabled:opacity-50 text-xs gap-1 cursor-pointer"
                                     >
@@ -769,9 +822,9 @@ export default function KatrolNilaiAsli() {
                               </div>
                               {hasKkm && (() => {
                                 const valSet =
-                                  editingNilai[n.id] !== undefined
-                                    ? Number(editingNilai[n.id] || 0)
-                                    : Number(n.nilai_asli || 0);
+                                  editingNilai[row.id] !== undefined
+                                    ? Number(editingNilai[row.id] || 0)
+                                    : row.nilaiAkhir;
                                 const isPass = valSet >= kkm;
                                 return (
                                   <span
@@ -781,18 +834,18 @@ export default function KatrolNilaiAsli() {
                                         : 'bg-red-50 text-red-700'
                                     }`}
                                   >
-                                    KKTP: {kkm}
+                                    KKTP: {kkm} {isPass ? '(Lulus)' : '(Remedial)'}
                                   </span>
                                 );
                               })()}
                             </div>
                           ) : (
                             <div className="flex flex-col gap-1 items-center">
-                              <span className="bg-slate-100 text-slate-800 font-bold px-3 py-1 rounded-lg inline-block">
-                                {row.nilaiAsli}
+                              <span className="bg-teal-50 text-teal-800 border border-teal-100 font-extrabold px-3 py-1 rounded-lg inline-block">
+                                {row.nilaiAkhir}
                               </span>
                               {hasKkm && katrolMode !== 'katrol_kelas' && (() => {
-                                const isPass = row.nilaiAsli >= kkm;
+                                const isPass = row.nilaiAkhir >= kkm;
                                 return (
                                   <span
                                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
@@ -810,7 +863,7 @@ export default function KatrolNilaiAsli() {
                         </td>
 
                         {katrolMode === 'katrol_kelas' && (
-                          <td className="px-6 py-4 text-center">
+                          <td className="px-3 py-3.5 text-center">
                             {preview ? (
                               <div className="flex flex-col gap-1 items-center">
                                 <div className="flex items-center justify-center gap-2">
@@ -851,9 +904,9 @@ export default function KatrolNilaiAsli() {
                           </td>
                         )}
 
-                        <td className="px-6 py-4 text-center">
+                        <td className="px-3 py-3.5 text-center">
                           <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">
-                            {n.status}
+                            {row.status}
                           </span>
                         </td>
                       </tr>
@@ -868,4 +921,3 @@ export default function KatrolNilaiAsli() {
     </div>
   );
 }
-
