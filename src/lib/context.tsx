@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { User, Settings } from '../types';
 import { api } from './api';
+import { db } from './firebase';
 
 interface AppContextType {
   user: User | null;
@@ -16,16 +18,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
 
-  const refreshSettings = async () => {
+  const refreshSettings = useCallback(async () => {
     const res = await api.call('get_settings');
-    if (res.success) {
+    if (res.success && res.data) {
       setSettings(res.data);
     }
-  };
+  }, []);
 
   useEffect(() => {
     refreshSettings();
-  }, []);
+    const unsub = onSnapshot(
+      doc(db, 'settings', 'global'),
+      (snap) => {
+        if (snap.exists()) {
+          setSettings(snap.data() as Settings);
+        }
+      },
+      (err) => {
+        console.warn('Settings snapshot error:', err);
+      }
+    );
+    return () => unsub();
+  }, [refreshSettings]);
 
   const login = (u: User) => setUser(u);
   const logout = () => setUser(null);

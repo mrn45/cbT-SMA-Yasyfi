@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildNilaiPayload,
+  buildReopenAccessUpdate,
   countAnsweredQuestions,
   mergeSavedAnswers,
   normalizeSavedAnswers,
   STATUS_DIPAKSA_SELESAI,
+  STATUS_SEDANG_MENGERJAKAN,
   STATUS_SELESAI,
 } from './forceSubmit';
 
@@ -57,6 +59,8 @@ test('buildNilaiPayload grades PG & PG Komplek answers for Dipaksa Selesai and p
       essay_1: 'Penjelasan lengkap',
     },
     status: STATUS_DIPAKSA_SELESAI,
+    terindikasiCurang: true,
+    alasanSelesai: 'Terindikasi Curang',
     nowMs: 1700000000000,
   });
 
@@ -68,6 +72,8 @@ test('buildNilaiPayload grades PG & PG Komplek answers for Dipaksa Selesai and p
   assert.equal(result.nilaiPayload.nilai_asli, 75);
   assert.equal(result.nilaiPayload.nilai_katrol, 0);
   assert.equal(result.nilaiPayload.status, STATUS_DIPAKSA_SELESAI);
+  assert.equal(result.nilaiPayload.terindikasi_curang, true);
+  assert.equal(result.nilaiPayload.alasan_selesai, 'Terindikasi Curang');
   assert.equal(result.nilaiPayload.status_koreksi, 'Belum Dikoreksi');
   assert.equal(result.nilaiPayload.createdAt, 1700000000000);
   assert.deepEqual(JSON.parse(result.nilaiPayload.jawaban_essay), {
@@ -101,4 +107,25 @@ test('buildNilaiPayload handles exams with no essay questions and normal Selesai
   assert.equal(result.nilaiPayload.nilai_asli, 100);
   assert.equal(result.nilaiPayload.status, STATUS_SELESAI);
   assert.equal(result.nilaiPayload.status_koreksi, 'Tidak Ada Essay');
+});
+
+test('buildReopenAccessUpdate restores Sedang Mengerjakan and preserves all answers from progres and nilai', () => {
+  const reopen = buildReopenAccessUpdate(
+    { Soal1: 'A', Soal2: 'B' },
+    JSON.stringify({ Soal2: 'B', Soal3: 'C,D', essay_1: 'Uraian siswa' }),
+    1700000009999
+  );
+
+  assert.equal(reopen.status, STATUS_SEDANG_MENGERJAKAN);
+  assert.equal(reopen.force_submit, false);
+  assert.equal(reopen.terindikasi_curang, false);
+  assert.equal(reopen.alasan_selesai, '');
+  assert.equal(reopen.terjawab, 4);
+  assert.equal(reopen.reopened_at, 1700000009999);
+  assert.deepEqual(reopen.jawaban_sementara, {
+    Soal1: 'A',
+    Soal2: 'B',
+    Soal3: 'C,D',
+    essay_1: 'Uraian siswa',
+  });
 });

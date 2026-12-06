@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../lib/context';
 import { 
   Layers, LogOut, Menu, X, LayoutDashboard, Users,
@@ -27,16 +27,21 @@ export function Dashboard() {
   // Exam specific state
   const [activeExam, setActiveExam] = useState<Ujian | null>(null);
 
+  const handleCompleteExam = useCallback(() => {
+    setActiveExam(null);
+  }, []);
+
   useEffect(() => {
+    if (activeExam) return;
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [activeExam]);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   
   // Lock Dashboard UI when exam is active
   if (activeExam) {
-    return <ExamRoom exam={activeExam} onComplete={() => setActiveExam(null)} />;
+    return <ExamRoom exam={activeExam} onComplete={handleCompleteExam} />;
   }
 
   // Menus configuration
@@ -96,7 +101,7 @@ export function Dashboard() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.6 }}
-      className="flex h-screen overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white"
+      className="flex h-screen h-[100dvh] overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white"
     >
       
       {/* Mobile Sidebar Overlay */}

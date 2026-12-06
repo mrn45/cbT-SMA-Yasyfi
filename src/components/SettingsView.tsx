@@ -32,6 +32,27 @@ export function SettingsView() {
     }
   }, [settings]);
 
+  const handleToggleSetting = async (
+    key: 'fitur_katrol' | 'tampilkan_jawaban_benar' | 'fitur_token',
+    label: string
+  ) => {
+    const nextVal = !formData[key];
+    setFormData((prev) => ({ ...prev, [key]: nextVal }));
+    try {
+      const res = await api.call('save_settings', { [key]: nextVal });
+      if (res.success) {
+        toast(`${label} ${nextVal ? 'diaktifkan' : 'dinonaktifkan'}.`, 'success');
+        refreshSettings();
+      } else {
+        setFormData((prev) => ({ ...prev, [key]: !nextVal }));
+        toast('Gagal menyimpan pengaturan: ' + res.message, 'error');
+      }
+    } catch (e: any) {
+      setFormData((prev) => ({ ...prev, [key]: !nextVal }));
+      toast('Error: ' + e.message, 'error');
+    }
+  };
+
   const handleSubmit = async (e: any) => {
     e.preventDefault();
     try {
@@ -103,8 +124,11 @@ export function SettingsView() {
           <label className="text-sm font-semibold text-slate-700">Fitur Katrol Nilai</label>
           <button
             type="button"
-            onClick={() => setFormData({...formData, fitur_katrol: !formData.fitur_katrol})}
-            className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors ${formData.fitur_katrol ? 'bg-emerald-500' : 'bg-slate-300'}`}
+            role="switch"
+            aria-checked={formData.fitur_katrol}
+            aria-label="Fitur Katrol Nilai"
+            onClick={() => handleToggleSetting('fitur_katrol', 'Fitur Katrol Nilai')}
+            className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${formData.fitur_katrol ? 'bg-emerald-500' : 'bg-slate-300'}`}
           >
             <div className={`w-4 h-4 bg-white rounded-full transition-transform ${formData.fitur_katrol ? 'transform translate-x-6' : ''}`} />
           </button>
@@ -118,8 +142,11 @@ export function SettingsView() {
             </div>
             <button
               type="button"
-              onClick={() => setFormData({...formData, tampilkan_jawaban_benar: !formData.tampilkan_jawaban_benar})}
-              className={`w-12 h-6 flex items-center rounded-full p-1 shrink-0 transition-colors ${formData.tampilkan_jawaban_benar ? 'bg-emerald-500' : 'bg-slate-300'}`}
+              role="switch"
+              aria-checked={formData.tampilkan_jawaban_benar}
+              aria-label="Tampilkan Jawaban Benar"
+              onClick={() => handleToggleSetting('tampilkan_jawaban_benar', 'Tampilkan Jawaban Benar')}
+              className={`w-12 h-6 flex items-center rounded-full p-1 shrink-0 transition-colors cursor-pointer ${formData.tampilkan_jawaban_benar ? 'bg-emerald-500' : 'bg-slate-300'}`}
             >
               <div className={`w-4 h-4 bg-white rounded-full transition-transform ${formData.tampilkan_jawaban_benar ? 'transform translate-x-6' : ''}`} />
             </button>
@@ -127,13 +154,21 @@ export function SettingsView() {
 
           <div className="flex items-center justify-between bg-slate-50 p-4 rounded-2xl border border-slate-100">
             <div className="pr-4">
-              <p className="text-sm font-semibold text-slate-800">Fungsi Token Siswa</p>
-              <p className="text-xs text-slate-500 mt-0.5">Jika dinonaktifkan, siswa tidak perlu memasukkan token ujian untuk login ke dalam sistem.</p>
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-semibold text-slate-800">Fungsi Token Siswa</p>
+                <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${formData.fitur_token ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                  {formData.fitur_token ? 'Aktif' : 'Nonaktif'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">Jika dinonaktifkan, semua siswa langsung masuk tanpa perlu memasukkan token ujian.</p>
             </div>
             <button
               type="button"
-              onClick={() => setFormData({...formData, fitur_token: !formData.fitur_token})}
-              className={`w-12 h-6 flex items-center rounded-full p-1 shrink-0 transition-colors ${formData.fitur_token ? 'bg-emerald-500' : 'bg-slate-300'}`}
+              role="switch"
+              aria-checked={formData.fitur_token}
+              aria-label="Fungsi Token Siswa"
+              onClick={() => handleToggleSetting('fitur_token', 'Fungsi Token Siswa')}
+              className={`w-12 h-6 flex items-center rounded-full p-1 shrink-0 transition-colors cursor-pointer ${formData.fitur_token ? 'bg-emerald-500' : 'bg-slate-300'}`}
             >
               <div className={`w-4 h-4 bg-white rounded-full transition-transform ${formData.fitur_token ? 'transform translate-x-6' : ''}`} />
             </button>

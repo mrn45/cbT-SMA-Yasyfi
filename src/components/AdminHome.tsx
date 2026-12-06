@@ -40,9 +40,30 @@ export function AdminHome() {
     }
   };
 
-  const copyToken = () => {
-    navigator.clipboard.writeText(tokenInfo.token);
-    toast('Token disalin ke clipboard!', 'info');
+  const copyToken = async () => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(tokenInfo.token);
+        toast('Token disalin ke clipboard!', 'info');
+        return;
+      }
+    } catch {
+      // Fall back to legacy textarea copy
+    }
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = tokenInfo.token;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      toast('Token disalin ke clipboard!', 'info');
+    } catch {
+      toast('Salin token manual: ' + tokenInfo.token, 'info');
+    }
   };
 
   useEffect(() => {

@@ -55,6 +55,8 @@ export interface BuildNilaiPayloadInput {
   status: typeof STATUS_SELESAI | typeof STATUS_DIPAKSA_SELESAI;
   jmlEssayOverride?: number;
   nowMs?: number;
+  terindikasiCurang?: boolean;
+  alasanSelesai?: string;
 }
 
 export interface BuiltNilaiResult {
@@ -69,6 +71,8 @@ export interface BuiltNilaiResult {
     jawaban_essay: string;
     status_koreksi: 'Belum Dikoreksi' | 'Tidak Ada Essay';
     createdAt: number;
+    terindikasi_curang?: boolean;
+    alasan_selesai?: string;
   };
   normalizedAnswers: Record<string, string>;
   terjawab: number;
@@ -95,20 +99,51 @@ export function buildNilaiPayload(input: BuildNilaiPayloadInput): BuiltNilaiResu
     tipeSoal,
   });
 
+  const nilaiPayload: BuiltNilaiResult['nilaiPayload'] = {
+    id_ujian: input.idUjian,
+    id_siswa: input.idSiswa,
+    nilai_pg: score,
+    nilai_asli: score,
+    benar_pg: benarPg,
+    nilai_katrol: 0,
+    status: input.status,
+    jawaban_essay: JSON.stringify(normalizedAnswers),
+    status_koreksi: jmlEssay > 0 ? 'Belum Dikoreksi' : 'Tidak Ada Essay',
+    createdAt: input.nowMs ?? Date.now(),
+  };
+
+  if (input.terindikasiCurang) {
+    nilaiPayload.terindikasi_curang = true;
+  }
+  if (input.alasanSelesai) {
+    nilaiPayload.alasan_selesai = input.alasanSelesai;
+  }
+
   return {
-    nilaiPayload: {
-      id_ujian: input.idUjian,
-      id_siswa: input.idSiswa,
-      nilai_pg: score,
-      nilai_asli: score,
-      benar_pg: benarPg,
-      nilai_katrol: 0,
-      status: input.status,
-      jawaban_essay: JSON.stringify(normalizedAnswers),
-      status_koreksi: jmlEssay > 0 ? 'Belum Dikoreksi' : 'Tidak Ada Essay',
-      createdAt: input.nowMs ?? Date.now(),
-    },
+    nilaiPayload,
     normalizedAnswers,
     terjawab: countAnsweredQuestions(normalizedAnswers),
+  };
+}
+
+/**
+ * Builds the progres update payload when Admin/Pengawas reopens access for a
+ * force-finished / cheating-flagged student via "Buka Akses Ujian", preserving
+ * every previously saved PG, PG Komplek, and Essay answer.
+ */
+export function buildReopenAccessUpdate(
+  progresJawaban: unknown,
+  nilaiJawaban: unknown,
+  nowMs: number = Date.now()
+) {
+  const preservedAnswers = mergeSavedAnswers(nilaiJawaban, progresJawaban);
+  return {
+    status: STATUS_SEDANG_MENGERJAKAN,
+    force_submit: false,
+    terindikasi_curang: false,
+    alasan_selesai: '',
+    jawaban_sementara: preservedAnswers,
+    terjawab: countAnsweredQuestions(preservedAnswers),
+    reopened_at: nowMs,
   };
 }

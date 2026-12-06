@@ -16,8 +16,15 @@
 }
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
   body, html {
     @apply m-0 p-0 w-full h-full font-sans bg-slate-50 text-slate-900 selection:bg-violet-500/30 selection:text-violet-900;
+  }
+  body {
+    overflow-x: hidden;
   }
   h1, h2, h3, h4, h5, h6 {
     @apply font-display tracking-tight;
@@ -26,13 +33,19 @@
 
 @layer components {
   .glass-panel {
+    background-color: rgba(255, 255, 255, 0.94);
+    -webkit-backdrop-filter: blur(24px);
     @apply bg-white/80 backdrop-blur-xl border border-slate-200 shadow-[0_0_30px_rgba(139,92,246,0.03)];
   }
   .glass-card {
+    background-color: rgba(255, 255, 255, 0.96);
+    -webkit-backdrop-filter: blur(40px);
     @apply bg-white/90 backdrop-blur-2xl border border-slate-200 shadow-[0_8px_32px_rgba(0,0,0,0.05)] rounded-[2rem];
   }
   
   .btn-touch {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
     @apply transition-all duration-300 cursor-pointer active:scale-95 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:shadow-none;
   }
   
@@ -49,6 +62,10 @@
 
   .smooth-transition {
     @apply transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)];
+  }
+
+  .custom-scrollbar {
+    -webkit-overflow-scrolling: touch;
   }
   
   .custom-scrollbar::-webkit-scrollbar {

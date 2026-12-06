@@ -10,6 +10,7 @@ import { FileText, Send, AlertTriangle, Cloud, RefreshCw, Check, Clock, Lock, Un
 import localforage from 'localforage';
 import { parseOptionList, resolveQuestionType, toggleComplexOption } from '../lib/examGrading';
 import { computeExamTimerState, parseLocalDateTimeMs, resolveExamStartTimeMs } from '../lib/examTimer';
+import { shouldRecordViolation, shouldTriggerVisibilityViolation } from '../lib/examSecurity';
 
 const getEmbedUrl = (url: string) => {
   if (!url) return '';
@@ -49,6 +50,43 @@ const clearStoredStartMs = (storageKey: string) => {
   }
 };
 
+const safeGetCachedAnswers = async (key: string): Promise<Record<string, string> | null> => {
+  try {
+    return await localforage.getItem<Record<string, string>>(key);
+  } catch {
+    return null;
+  }
+};
+
+const safeSetCachedAnswers = (key: string, value: Record<string, string>) => {
+  try {
+    void localforage.setItem(key, value).catch(() => {});
+  } catch {
+    // Ignore storage quota/privacy mode failures
+  }
+};
+
+const safeRemoveCachedAnswers = (key: string) => {
+  try {
+    void localforage.removeItem(key).catch(() => {});
+  } catch {
+    // Ignore
+  }
+};
+
+const detectTouchDevice = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return (
+      'ontouchstart' in window ||
+      (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0) ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+    );
+  } catch {
+    return false;
+  }
+};
+
 export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => void }) {
   const { user } = useApp();
   const [liveExam, setLiveExam] = useState<Ujian>(() => ({
@@ -79,13 +117,22 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
   });
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const answersRef = useRef<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>(() => ({
+    ...(exam.jawaban_sementara || {}),
+  }));
+  const answersRef = useRef<Record<string, string>>({ ...(exam.jawaban_sementara || {}) });
+  const isHydratedRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const hasAutoSubmittedRef = useRef(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const violationCountRef = useRef(0);
+  const lastViolationMsRef = useRef(0);
+  const isEssayFocusedRef = useRef(false);
+  const isComposingRef = useRef(false);
+  const lastEssayInteractionMsRef = useRef(0);
+  const lastInternalInteractionMsRef = useRef(0);
+  const examRootRef = useRef<HTMLDivElement | null>(null);
   const [unansweredList, setUnansweredList] = useState<number[]>([]);
 
   // Subscribe to real-time exam config changes (durasi_menit, min_kumpul, waktu_mulai)
@@ -190,10 +237,15 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
     submittingRef.current = submitting;
   }, [submitting]);
 
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
   const forceSubmit = useCallback(
     async (
       reason: string = 'Waktu habis, jawaban terkirim otomatis!',
-      options?: { forced?: boolean }
+      options?: { forced?: boolean; cheated?: boolean; alasan?: string }
     ) => {
       if (submittingRef.current) return;
       submittingRef.current = true;
@@ -204,21 +256,28 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
         id_kelas: user?.id_kelas,
         jawaban: answersRef.current,
         jml_essay: liveExam.jml_essay,
-        forced: Boolean(options?.forced),
+        forced: Boolean(options?.forced || options?.cheated),
+        cheated: Boolean(options?.cheated),
+        alasan_selesai: options?.alasan || (options?.cheated ? 'Terindikasi Curang' : undefined),
       });
       if (res.success) {
-        localforage.removeItem(`exam_${liveExam.id}_${user?.id_siswa}`);
+        safeRemoveCachedAnswers(`exam_${liveExam.id}_${user?.id_siswa}`);
         clearStoredStartMs(startStorageKey);
         toast(reason, 'info');
-        onComplete();
+        onCompleteRef.current();
       } else {
         toast('Gagal mengumpulkan: ' + res.message, 'error');
         submittingRef.current = false;
         setSubmitting(false);
       }
     },
-    [liveExam.id, liveExam.jml_essay, onComplete, startStorageKey, user?.id_kelas, user?.id_siswa]
+    [liveExam.id, liveExam.jml_essay, startStorageKey, user?.id_kelas, user?.id_siswa]
   );
+
+  const forceSubmitRef = useRef(forceSubmit);
+  useEffect(() => {
+    forceSubmitRef.current = forceSubmit;
+  }, [forceSubmit]);
 
   // Real-time listener for Live Monitor "Selesai Paksa" so student screen finishes immediately
   useEffect(() => {
@@ -286,6 +345,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
 
   // Sync progress and answers auto-save to server real-time with debounce (autosave)
   useEffect(() => {
+    if (!isHydratedRef.current) return;
     if (liveExam?.id && user?.id_siswa) {
       setSavingState('saving');
       const handler = setTimeout(() => {
@@ -296,7 +356,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
           jawaban: answers
         }).then(res => {
           if (res && res.force_submit) {
-            forceSubmit(
+            forceSubmitRef.current(
               'Ujian Anda diselesaikan paksa oleh Pengawas. Semua jawaban telah tersimpan ke Nilai Akhir.',
               { forced: true }
             );
@@ -314,76 +374,154 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
       }, 1000); // 1s debounce to protect Firestore write limits from rapid keystrokes/clicks
       return () => clearTimeout(handler);
     }
-  }, [answeredCount, answers, forceSubmit, liveExam?.id, user?.id_siswa]);
+  }, [answeredCount, answers, liveExam?.id, user?.id_siswa]);
 
-  // Load cached answers merged with server ones
+  // Load cached answers merged with server ones (safely resilient when IndexedDB is unavailable)
   useEffect(() => {
+    let cancelled = false;
     if (exam?.id && user?.id_siswa) {
       const key = `exam_${exam.id}_${user.id_siswa}`;
       const serverVal = exam.jawaban_sementara || {};
       
-      localforage.getItem<Record<string, string>>(key).then(cachedVal => {
-        // Merge so we never lose anything (local storage is fallback if newer (e.g. offline edits))
+      safeGetCachedAnswers(key).then(cachedVal => {
+        if (cancelled) return;
         const mergedAnswers = { ...serverVal, ...(cachedVal || {}) };
+        answersRef.current = mergedAnswers;
         setAnswers(mergedAnswers);
-      }).catch(err => {
-        console.warn('Failed loading local cache, falling back to server:', err);
-        setAnswers(serverVal);
+        isHydratedRef.current = true;
       });
+    } else {
+      isHydratedRef.current = true;
     }
-  }, [exam?.id, user?.id_siswa]);
+    return () => {
+      cancelled = true;
+    };
+  }, [exam?.id, exam?.jawaban_sementara, user?.id_siswa]);
 
   useEffect(() => {
     // Focus Mode Setup (No Camera)
+    // Uses sustained document.visibilitychange ONLY (never window.blur) so answering PG/PG Komplek,
+    // scrolling the PDF iframe, opening mobile keyboards/autocorrect/IME, or typing Essay answers
+    // NEVER falsely triggers cheating warnings on any device or browser.
+    let visibilityTimer: number | null = null;
+    let hiddenSinceMs = 0;
+
+    const recordInternalInteraction = (ev: Event) => {
+      const now = Date.now();
+      lastInternalInteractionMsRef.current = now;
+      const target = ev.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'TEXTAREA' ||
+          target.getAttribute?.('data-exam-essay') === 'true' ||
+          Boolean(target.closest?.('[data-exam-essay="true"]')))
+      ) {
+        lastEssayInteractionMsRef.current = now;
+      }
+    };
+
     const handleViolation = (message: string) => {
+      if (submittingRef.current) return;
+      const now = Date.now();
+      if (!shouldRecordViolation(lastViolationMsRef.current, now, 3000)) {
+        return;
+      }
+      lastViolationMsRef.current = now;
       violationCountRef.current += 1;
       if (violationCountRef.current > 3) {
-        forceSubmit('Anda melanggar aturan lebih dari 3 kali. Ujian dihentikan otomatis!');
+        forceSubmitRef.current(
+          'Anda melanggar aturan lebih dari 3 kali. Ujian dihentikan otomatis!',
+          { forced: true, cheated: true, alasan: 'Terindikasi Curang' }
+        );
       } else {
         toast(`Peringatan ${violationCountRef.current}: ${message}`, 'error');
       }
     };
 
     const handleVisibilityChange = () => {
+      if (visibilityTimer !== null) {
+        window.clearTimeout(visibilityTimer);
+        visibilityTimer = null;
+      }
       if (document.hidden) {
-        handleViolation('Anda terdeteksi keluar dari layar ujian tab/aplikasi!');
+        hiddenSinceMs = Date.now();
+        visibilityTimer = window.setTimeout(() => {
+          visibilityTimer = null;
+          const now = Date.now();
+          const activeEl = document.activeElement as HTMLElement | null;
+          const activeIsEssay = Boolean(
+            activeEl &&
+              (activeEl.tagName === 'TEXTAREA' ||
+                activeEl.getAttribute?.('data-exam-essay') === 'true')
+          );
+          const shouldFlag = shouldTriggerVisibilityViolation({
+            documentHidden: document.hidden,
+            visibilityState: document.visibilityState,
+            hiddenDurationMs: hiddenSinceMs > 0 ? now - hiddenSinceMs : 0,
+            isSubmitting: submittingRef.current,
+            isEssayFocused: isEssayFocusedRef.current,
+            activeElementIsEssay: activeIsEssay,
+            isComposing: isComposingRef.current,
+            lastEssayInteractionMs: lastEssayInteractionMsRef.current,
+            lastInternalInteractionMs: lastInternalInteractionMsRef.current,
+            nowMs: now,
+          });
+          if (shouldFlag) {
+            handleViolation('Anda terdeteksi keluar dari layar ujian tab/aplikasi!');
+          }
+        }, 2500);
+      } else {
+        hiddenSinceMs = 0;
       }
     };
-    
-    const handleBlur = () => {
-      setTimeout(() => {
-        if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
-          return;
-        }
-        handleViolation('Anda terdeteksi mengklik di luar browser atau tab ujian!');
-      }, 0);
-    };
 
-    window.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleBlur);
+    const rootEl = examRootRef.current;
+    if (rootEl) {
+      rootEl.addEventListener('pointerdown', recordInternalInteraction, true);
+      rootEl.addEventListener('touchstart', recordInternalInteraction, { capture: true, passive: true });
+      rootEl.addEventListener('keydown', recordInternalInteraction, true);
+      rootEl.addEventListener('input', recordInternalInteraction, true);
+      rootEl.addEventListener('focusin', recordInternalInteraction, true);
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     
     return () => {
-      window.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleBlur);
+      if (visibilityTimer !== null) window.clearTimeout(visibilityTimer);
+      if (rootEl) {
+        rootEl.removeEventListener('pointerdown', recordInternalInteraction, true);
+        rootEl.removeEventListener('touchstart', recordInternalInteraction, true);
+        rootEl.removeEventListener('keydown', recordInternalInteraction, true);
+        rootEl.removeEventListener('input', recordInternalInteraction, true);
+        rootEl.removeEventListener('focusin', recordInternalInteraction, true);
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [forceSubmit]);
+  }, []);
 
   const handleAnswer = (id: string, val: string) => {
+    lastInternalInteractionMsRef.current = Date.now();
+    if (id.startsWith('essay_')) {
+      lastEssayInteractionMsRef.current = Date.now();
+    }
     setAnswers(prev => {
       const updated = { ...prev, [id]: val };
+      answersRef.current = updated;
       if (liveExam?.id && user?.id_siswa) {
-        localforage.setItem(`exam_${liveExam.id}_${user.id_siswa}`, updated).catch(err => console.warn(err));
+        safeSetCachedAnswers(`exam_${liveExam.id}_${user.id_siswa}`, updated);
       }
       return updated;
     });
   };
 
   const handleComplexAnswer = (id: string, opt: string) => {
+    lastInternalInteractionMsRef.current = Date.now();
     setAnswers(prev => {
       const nextVal = toggleComplexOption(prev[id], opt);
       const updated = { ...prev, [id]: nextVal };
+      answersRef.current = updated;
       if (liveExam?.id && user?.id_siswa) {
-        localforage.setItem(`exam_${liveExam.id}_${user.id_siswa}`, updated).catch(err => console.warn(err));
+        safeSetCachedAnswers(`exam_${liveExam.id}_${user.id_siswa}`, updated);
       }
       return updated;
     });
@@ -430,7 +568,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
       jml_essay: liveExam.jml_essay
     });
     if (res.success) {
-      localforage.removeItem(`exam_${liveExam.id}_${user?.id_siswa}`);
+      safeRemoveCachedAnswers(`exam_${liveExam.id}_${user?.id_siswa}`);
       clearStoredStartMs(startStorageKey);
       toast("Lembar jawaban berhasil dikumpulkan", "success");
       onComplete();
@@ -442,7 +580,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col lg:flex-row gap-2 lg:gap-4 p-2 lg:p-4 overflow-hidden">
+    <div ref={examRootRef} className="fixed inset-0 h-screen h-[100dvh] z-50 bg-slate-50 flex flex-col lg:flex-row gap-2 lg:gap-4 p-2 lg:p-4 overflow-hidden">
       
       {/* PDF View (Mocked with IFrame using Data URL) */}
       <div className="w-full h-[45vh] lg:h-auto lg:flex-1 lg:flex-[3] bg-slate-50 rounded-2xl border border-slate-200 shadow-none flex flex-col overflow-hidden shrink-0">
@@ -653,6 +791,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
                             </label>
                           );
                         }
+                        const isSelected = answers[q.id] === opt;
                         return (
                           <label key={opt} className="relative cursor-pointer flex group">
                             <input 
@@ -660,11 +799,17 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
                               name={q.id} 
                               value={opt} 
                               aria-label={`No ${q.nomor} opsi ${opt}`}
-                              className="absolute opacity-0 w-0 h-0 radio-ljk"
-                              checked={answers[q.id] === opt}
+                              className="sr-only radio-ljk"
+                              checked={isSelected}
                               onChange={() => handleAnswer(q.id, opt)}
                             />
-                            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-200 flex items-center justify-center font-bold text-xs sm:text-sm group-hover:border-violet-500 smooth-transition bg-slate-50 text-slate-500">
+                            <div
+                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center font-bold text-xs sm:text-sm smooth-transition ${
+                                isSelected
+                                  ? 'bg-violet-600 text-white border-transparent shadow-[0_0_15px_rgba(139,92,246,0.5)] scale-110'
+                                  : 'bg-slate-50 text-slate-500 border-slate-200 group-hover:border-violet-500'
+                              }`}
+                            >
                               {opt}
                             </div>
                           </label>
@@ -691,9 +836,40 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
                   Essay No. {q.nomor}
                 </span>
                 <textarea 
-                  className="w-full h-24 sm:h-28 bg-slate-50 border border-slate-200 mt-3 sm:mt-4 p-2.5 sm:p-3 rounded-xl font-medium text-xs sm:text-sm text-slate-700 outline-none focus:border-violet-500 focus:bg-white resize-none custom-scrollbar smooth-transition"
+                  data-exam-essay="true"
+                  className="w-full h-24 sm:h-28 bg-slate-50 border border-slate-200 mt-3 sm:mt-4 p-2.5 sm:p-3 rounded-xl font-medium text-base sm:text-sm text-slate-700 outline-none focus:border-violet-500 focus:bg-white resize-none custom-scrollbar smooth-transition"
                   placeholder="Ketik jawaban essay di sini..."
                   value={answers[q.id] || ''}
+                  onFocus={() => {
+                    isEssayFocusedRef.current = true;
+                    lastEssayInteractionMsRef.current = Date.now();
+                    lastInternalInteractionMsRef.current = Date.now();
+                  }}
+                  onBlur={() => {
+                    isEssayFocusedRef.current = false;
+                    isComposingRef.current = false;
+                    lastEssayInteractionMsRef.current = Date.now();
+                  }}
+                  onCompositionStart={() => {
+                    isComposingRef.current = true;
+                    lastEssayInteractionMsRef.current = Date.now();
+                  }}
+                  onCompositionEnd={() => {
+                    isComposingRef.current = false;
+                    lastEssayInteractionMsRef.current = Date.now();
+                  }}
+                  onInput={() => {
+                    lastEssayInteractionMsRef.current = Date.now();
+                    lastInternalInteractionMsRef.current = Date.now();
+                  }}
+                  onTouchStart={() => {
+                    lastEssayInteractionMsRef.current = Date.now();
+                    lastInternalInteractionMsRef.current = Date.now();
+                  }}
+                  onPointerDown={() => {
+                    lastEssayInteractionMsRef.current = Date.now();
+                    lastInternalInteractionMsRef.current = Date.now();
+                  }}
                   onChange={(e) => handleAnswer(q.id, e.target.value)}
                 />
               </div>

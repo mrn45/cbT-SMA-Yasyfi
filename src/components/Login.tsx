@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
 import { toast } from './ui/Toast';
 import { Eye, EyeOff, Laptop, ArrowRight, ShieldCheck, CheckCircle } from 'lucide-react';
+import { isStudentTokenRequired } from '../lib/examSecurity';
 
 export function Login() {
   const { login, settings } = useApp();
@@ -16,6 +17,21 @@ export function Login() {
   const [showTokenModal, setShowTokenModal] = useState(false);
   const [tempUser, setTempUser] = useState<any>(null);
   const [tokenInput, setTokenInput] = useState('');
+
+  // If admin disables fitur_token while a student has the token modal open, sign them in immediately
+  useEffect(() => {
+    if (showTokenModal && tempUser && settings && !isStudentTokenRequired(settings)) {
+      setShowTokenModal(false);
+      login(tempUser);
+      api.call('add_activity_log', {
+        id_user: tempUser.id || tempUser.username,
+        nama_user: tempUser.nama || tempUser.username,
+        role: tempUser.role,
+        aktivitas: 'Login ke dalam sistem',
+      });
+      toast('Login berhasil!', 'success');
+    }
+  }, [showTokenModal, tempUser, settings, login]);
 
   const handleLogin = async (e: any) => {
     e.preventDefault();
@@ -72,7 +88,7 @@ export function Login() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.8 }}
-      className="flex items-center justify-center min-h-screen bg-slate-50 relative overflow-hidden p-4"
+      className="flex items-center justify-center min-h-screen min-h-[100dvh] bg-slate-50 relative overflow-hidden p-4"
     >
       {/* Decorative Background Blobs */}
       <div className="blob bg-fuchsia-400/30 w-96 h-96 rounded-full top-[-10%] left-[-10%] animate-[float_10s_ease-in-out_infinite]" />
