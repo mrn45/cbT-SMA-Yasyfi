@@ -14,14 +14,36 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+const SETTINGS_CACHE_KEY = 'cbt_cached_settings_v1';
+
+function readCachedSettings(): Settings | null {
+  try {
+    const raw = localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Settings) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSettings(data: Settings) {
+  try {
+    localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(() => readCachedSettings());
 
   const refreshSettings = useCallback(async () => {
     const res = await api.call('get_settings');
     if (res.success && res.data) {
       setSettings(res.data);
+      writeCachedSettings(res.data);
     }
   }, []);
 
@@ -31,7 +53,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       doc(db, 'settings', 'global'),
       (snap) => {
         if (snap.exists()) {
-          setSettings(snap.data() as Settings);
+          const data = snap.data() as Settings;
+          setSettings(data);
+          writeCachedSettings(data);
         }
       },
       (err) => {

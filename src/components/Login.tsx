@@ -7,11 +7,15 @@ import { Eye, EyeOff, Laptop, ArrowRight, ShieldCheck, CheckCircle } from 'lucid
 import { isStudentTokenRequired } from '../lib/examSecurity';
 
 export function Login() {
-  const { login, settings } = useApp();
+  const { login, settings, refreshSettings } = useApp();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    refreshSettings();
+  }, [refreshSettings]);
   
   // Token modal state
   const [showTokenModal, setShowTokenModal] = useState(false);
@@ -113,7 +117,11 @@ export function Login() {
           </div>
           
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 mb-3">
-            {settings?.namaSekolah || "CBT Portal"}
+            {settings ? (
+              settings.namaSekolah?.trim() || "CBT Portal"
+            ) : (
+              <span className="inline-block h-8 w-56 rounded-lg bg-slate-200/80 animate-pulse align-middle" aria-label="Memuat nama sekolah" />
+            )}
           </h1>
           <div className="w-16 h-1 bg-violet-600 rounded-full mb-4 hidden md:block" />
           <p className="text-slate-500 text-sm font-bold leading-relaxed hidden md:block">

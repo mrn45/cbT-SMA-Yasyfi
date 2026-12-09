@@ -208,17 +208,32 @@ class FirestoreAPI {
   }
 
   async call(action: string, payload: any = {}): Promise<{ success: boolean; data?: any; message?: string; require_token?: boolean; temp_data?: any; force_submit?: boolean }> {
-    await ensureSeeded();
+    if (action !== 'get_settings') {
+      await ensureSeeded();
+    }
     
     try {
       switch (action) {
       case 'get_settings': {
-        const freshSettings = await this.getFreshSettings();
+        let freshSettings = await this.getFreshSettings();
+        if (!freshSettings) {
+          await ensureSeeded();
+          freshSettings = await this.getFreshSettings();
+        }
         return { success: true, data: freshSettings || mockSettings };
       }
         
       case 'save_settings': {
         const cleanPayload: Record<string, any> = { ...payload };
+        if (typeof cleanPayload.namaSekolah === 'string') {
+          cleanPayload.namaSekolah = cleanPayload.namaSekolah.trim();
+        }
+        if (typeof cleanPayload.appName === 'string') {
+          cleanPayload.appName = cleanPayload.appName.trim();
+        }
+        if (typeof cleanPayload.adminName === 'string') {
+          cleanPayload.adminName = cleanPayload.adminName.trim();
+        }
         if ('fitur_token' in cleanPayload) {
           cleanPayload.fitur_token = Boolean(cleanPayload.fitur_token);
         }
