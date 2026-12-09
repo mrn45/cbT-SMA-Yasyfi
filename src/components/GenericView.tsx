@@ -1315,9 +1315,13 @@ export function GenericView({ menu }: { menu: string }) {
                               <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
                                 {isKomplek ? 'Kunci (Bisa >1)' : 'Kunci'}
                               </label>
-                              {isKomplek && (
+                              {isKomplek ? (
                                 <span className={`text-[10px] font-bold font-mono ${selectedMulti.length >= 2 ? 'text-emerald-600' : 'text-amber-600'}`}>
                                   {selectedMulti.length > 0 ? selectedMulti.join(', ') : 'Pilih >1'}
+                                </span>
+                              ) : (
+                                <span className={`text-[10px] font-bold font-mono ${getActiveKunci(nomor) ? 'text-violet-600' : 'text-slate-400'}`}>
+                                  {getActiveKunci(nomor) || 'Belum dipilih'}
                                 </span>
                               )}
                             </div>
@@ -1346,17 +1350,27 @@ export function GenericView({ menu }: { menu: string }) {
                                 })}
                               </div>
                             ) : (
-                              <select
-                                aria-label={`Kunci jawaban No ${nomor}`}
-                                className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none w-full cursor-pointer focus:border-violet-500 hover:bg-slate-50 transition-colors"
-                                value={getActiveKunci(nomor)}
-                                onChange={(e) => setActiveKunci(nomor, e.target.value)}
-                              >
-                                <option value="">-</option>
-                                {opsiList.map(o => (
-                                  <option key={o} value={o}>{o}</option>
-                                ))}
-                              </select>
+                              <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Kunci jawaban No ${nomor}`}>
+                                {opsiList.map((o) => {
+                                  const active = String(getActiveKunci(nomor) || '').trim().toUpperCase() === o;
+                                  return (
+                                    <button
+                                      key={o}
+                                      type="button"
+                                      aria-label={`No ${nomor} kunci opsi ${o}`}
+                                      aria-pressed={active}
+                                      onClick={() => setActiveKunci(nomor, active ? '' : o)}
+                                      className={`w-8 h-8 rounded-lg border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                                        active
+                                          ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                                          : 'bg-white text-slate-600 border-slate-200 hover:border-violet-400 hover:text-violet-700'
+                                      }`}
+                                    >
+                                      {o}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             )}
                           </div>
 
