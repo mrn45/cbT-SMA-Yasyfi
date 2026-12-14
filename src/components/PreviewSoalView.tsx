@@ -200,13 +200,13 @@ export default function PreviewSoalView() {
       }
     >
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-violet-600 to-indigo-600 px-6 md:px-8 py-5 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 shrink-0">
+      <div className="bg-gradient-to-r from-violet-600 to-indigo-600 px-4 sm:px-6 md:px-8 py-5 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 shrink-0">
         <div className="min-w-0">
-          <h2 className="text-2xl font-black flex items-center gap-3">
-            <BookOpen className="w-7 h-7 shrink-0" />
+          <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2.5 sm:gap-3">
+            <BookOpen className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" />
             <span>Preview Soal</span>
           </h2>
-          <p className="text-violet-100 font-medium text-sm mt-1 flex items-center gap-2 flex-wrap">
+          <p className="text-violet-100 font-medium text-xs sm:text-sm mt-1 flex items-center gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1.5">
               <GraduationCap className="w-4 h-4 shrink-0" />
               Materi Diampu:
@@ -215,9 +215,9 @@ export default function PreviewSoalView() {
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
+        <div className="flex flex-col sm:flex-row gap-2.5 shrink-0 w-full lg:w-auto">
           {/* Pemilihan Kelas */}
-          <div className="flex items-center bg-white/15 px-3 py-1.5 rounded-xl border border-white/25">
+          <div className="flex items-center bg-white/15 px-3 py-2 rounded-xl border border-white/25 min-w-0">
             <label htmlFor="preview-kelas-select" className="text-xs font-bold text-violet-100 mr-2 shrink-0">
               Kelas:
             </label>
@@ -227,7 +227,7 @@ export default function PreviewSoalView() {
               value={selectedKelasId}
               onChange={(e) => setSelectedKelasId(e.target.value)}
               disabled={allowedClasses.length === 0}
-              className="bg-transparent text-white font-bold text-sm outline-none py-1 pr-2 cursor-pointer"
+              className="bg-transparent text-white font-bold text-sm outline-none py-0.5 pr-2 cursor-pointer flex-1 min-w-0"
             >
               {allowedClasses.length === 0 ? (
                 <option value="" className="text-slate-800">
@@ -245,7 +245,7 @@ export default function PreviewSoalView() {
 
           {/* Pemilihan Ujian / Naskah */}
           {filteredExams.length > 0 && (
-            <div className="flex items-center bg-white/15 px-3 py-1.5 rounded-xl border border-white/25">
+            <div className="flex items-center bg-white/15 px-3 py-2 rounded-xl border border-white/25 min-w-0">
               <label htmlFor="preview-ujian-select" className="text-xs font-bold text-violet-100 mr-2 shrink-0">
                 Ujian:
               </label>
@@ -254,7 +254,7 @@ export default function PreviewSoalView() {
                 aria-label="Pilih Ujian"
                 value={selectedUjianId}
                 onChange={(e) => setSelectedUjianId(e.target.value)}
-                className="bg-transparent text-white font-bold text-sm outline-none py-1 pr-2 cursor-pointer max-w-[240px]"
+                className="bg-transparent text-white font-bold text-sm outline-none py-0.5 pr-2 cursor-pointer w-full sm:max-w-[240px] min-w-0"
               >
                 {filteredExams.map((u) => {
                   const mName = mapelMap.get(String(u.id_mapel)) || '';
@@ -273,7 +273,7 @@ export default function PreviewSoalView() {
 
       {/* Quick Class Selector Bar */}
       {allowedClasses.length > 0 && (
-        <div className="px-6 md:px-8 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 md:px-8 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Pilihan cepat kelas">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">
               Pilih Kelas:
@@ -365,17 +365,17 @@ export default function PreviewSoalView() {
       <div
         className={
           isFullscreen
-            ? 'flex-1 p-4 md:p-5 bg-slate-50 flex flex-col overflow-hidden gap-4'
-            : 'p-5 md:p-6 bg-slate-50/60 flex flex-col gap-5'
+            ? 'flex-1 p-3 sm:p-4 md:p-5 bg-slate-50 flex flex-col overflow-y-auto lg:overflow-hidden gap-4'
+            : 'p-3 sm:p-5 md:p-6 bg-slate-50/60 flex flex-col gap-4 sm:gap-5'
         }
       >
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 py-20 text-center">
+          <div className="bg-white rounded-2xl border border-slate-200 py-16 sm:py-20 text-center">
             <RefreshCw className="w-8 h-8 text-violet-500 animate-spin mx-auto mb-3" />
             <p className="text-slate-500 font-semibold text-sm">Memuat daftar soal...</p>
           </div>
         ) : allowedClasses.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 py-20 px-6 text-center">
+          <div className="bg-white rounded-2xl border border-slate-200 py-16 sm:py-20 px-5 text-center">
             <AlertCircle className="w-12 h-12 text-slate-300 mx-auto mb-3" />
             <h3 className="text-slate-800 font-bold text-base">Belum Ada Kelas Diampu</h3>
             <p className="text-slate-500 text-sm mt-1 max-w-md mx-auto">
@@ -383,7 +383,7 @@ export default function PreviewSoalView() {
             </p>
           </div>
         ) : !selectedExam ? (
-          <div className="bg-white rounded-2xl border border-slate-200 py-20 px-6 text-center">
+          <div className="bg-white rounded-2xl border border-slate-200 py-16 sm:py-20 px-5 text-center">
             <FileText className="w-14 h-14 text-slate-300 mx-auto mb-3" />
             <h3 className="text-slate-800 font-bold text-base">
               Belum Ada Soal untuk {selectedKelasName}
@@ -395,14 +395,14 @@ export default function PreviewSoalView() {
         ) : (
           <>
             {/* Exam Summary Strip */}
-            <div className="bg-white rounded-2xl border border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="bg-white rounded-2xl border border-slate-200 px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-slate-900 text-base truncate">
+                    <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">
                       {selectedExam.judul}
                     </h3>
                     <span
@@ -426,7 +426,7 @@ export default function PreviewSoalView() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-xs font-semibold text-slate-600 flex-wrap">
+              <div className="flex items-center gap-2 sm:gap-4 text-xs font-semibold text-slate-600 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
                   <Layers className="w-3.5 h-3.5 text-violet-500" />
                   {pgCount} PG{essayCount > 0 ? ` + ${essayCount} Essay` : ''} ({selectedExam.jml_opsi || 4} Opsi)
@@ -449,11 +449,11 @@ export default function PreviewSoalView() {
             {/* Viewer + Optional Kunci/Tipe Side Panel */}
             <div
               className={`flex flex-col lg:flex-row gap-4 ${
-                isFullscreen ? 'flex-1 min-h-0' : 'h-[68vh] min-h-[540px]'
+                isFullscreen ? 'flex-1 lg:min-h-0' : 'lg:h-[68vh] lg:min-h-[540px]'
               }`}
             >
               {/* Embedded Naskah Soal Viewer */}
-              <div className="flex-1 bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col min-h-[420px]">
+              <div className="flex-1 bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col h-[58vh] min-h-[380px] lg:h-auto lg:min-h-[420px]">
                 <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-2">
                     <FileText className="w-4 h-4 text-violet-600" />

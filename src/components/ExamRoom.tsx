@@ -94,6 +94,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
     durasi: Number(exam.durasi_menit ?? exam.durasi) || 0,
     min_kumpul: Number(exam.min_kumpul ?? exam.minimal_waktu) || 0,
   }));
+  const [mobileView, setMobileView] = useState<'split' | 'soal' | 'ljk'>('split');
 
   const startStorageKey = `exam_start_${exam.id}_${user?.id_siswa || 'anon'}`;
 
@@ -581,12 +582,56 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
 
   return (
     <div ref={examRootRef} className="fixed inset-0 h-screen h-[100dvh] z-50 bg-slate-50 flex flex-col lg:flex-row gap-2 lg:gap-4 p-2 lg:p-4 overflow-hidden">
-      
+      {/* Mobile View Mode Switcher */}
+      <div className="grid grid-cols-3 lg:hidden bg-white border border-slate-200 rounded-xl p-1 gap-1 shrink-0" role="tablist" aria-label="Mode Tampilan Ujian">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'split'}
+          onClick={() => setMobileView('split')}
+          className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            mobileView === 'split' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          Split
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'soal'}
+          onClick={() => setMobileView('soal')}
+          className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            mobileView === 'soal' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          Soal (PDF)
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'ljk'}
+          onClick={() => setMobileView('ljk')}
+          className={`py-2 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            mobileView === 'ljk' ? 'bg-violet-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          LJK ({answeredCount}/{totalQuestions})
+        </button>
+      </div>
+
       {/* PDF View (Mocked with IFrame using Data URL) */}
-      <div className="w-full h-[45vh] lg:h-auto lg:flex-1 lg:flex-[3] bg-slate-50 rounded-2xl border border-slate-200 shadow-none flex flex-col overflow-hidden shrink-0">
-        <div className="bg-white border-b border-slate-200 text-slate-900 px-3 sm:px-4 py-2.5 sm:py-3 flex justify-between items-center shrink-0">
-          <span className="font-semibold text-xs sm:text-sm flex items-center"><FileText className="w-4 h-4 text-violet-500 mr-2" /> NASKAH SOAL</span>
-          <div className="text-[10px] sm:text-xs bg-slate-100 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-slate-200 text-slate-500 truncate max-w-[150px] sm:max-w-none">
+      <div
+        className={`${
+          mobileView === 'ljk'
+            ? 'hidden lg:flex'
+            : mobileView === 'soal'
+            ? 'flex-1 lg:flex-[3]'
+            : 'h-[38vh] lg:h-auto lg:flex-1 lg:flex-[3]'
+        } w-full bg-slate-50 rounded-2xl border border-slate-200 shadow-none flex flex-col overflow-hidden shrink-0`}
+      >
+        <div className="bg-white border-b border-slate-200 text-slate-900 px-3 sm:px-4 py-2 sm:py-3 flex justify-between items-center shrink-0">
+          <span className="font-semibold text-xs sm:text-sm flex items-center"><FileText className="w-4 h-4 text-violet-500 mr-2 shrink-0" /> NASKAH SOAL</span>
+          <div className="text-[10px] sm:text-xs bg-slate-100 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-slate-200 text-slate-500 truncate max-w-[160px] sm:max-w-none">
             {liveExam.judul}
           </div>
         </div>
@@ -616,8 +661,12 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
       </div>
 
       {/* Control Panel & LJK */}
-      <div className="flex-1 w-full lg:w-[420px] lg:flex-none bg-white rounded-2xl border border-slate-200 shadow-none flex flex-col overflow-hidden relative shrink-0">
-        <div className="bg-white border-b border-slate-200 text-slate-900 p-3 sm:p-5 shrink-0 flex flex-col gap-3 relative z-10 sticky top-0">
+      <div
+        className={`${
+          mobileView === 'soal' ? 'hidden lg:flex' : 'flex-1'
+        } w-full lg:w-[420px] lg:flex-none bg-white rounded-2xl border border-slate-200 shadow-none flex flex-col overflow-hidden relative shrink-0`}
+      >
+        <div className="bg-white border-b border-slate-200 text-slate-900 p-2.5 sm:p-5 shrink-0 flex flex-col gap-2 sm:gap-3 relative z-10 sticky top-0">
           <div className="flex justify-between items-start gap-2">
             <div>
               <h4 className="font-semibold text-violet-500 tracking-tight text-base sm:text-lg">LJK DIGITAL</h4>
@@ -777,7 +826,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
                                 onChange={() => handleComplexAnswer(q.id, opt)}
                               />
                               <div
-                                className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border flex items-center justify-center font-bold text-xs sm:text-sm smooth-transition relative ${
+                                className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border flex items-center justify-center font-bold text-xs sm:text-sm smooth-transition relative ${
                                   isChecked
                                     ? 'bg-violet-600 text-white border-transparent shadow-[0_0_12px_rgba(139,92,246,0.45)] scale-105'
                                     : 'bg-slate-50 text-slate-500 border-slate-200 group-hover:border-violet-500'
@@ -804,7 +853,7 @@ export function ExamRoom({ exam, onComplete }: { exam: Ujian, onComplete: () => 
                               onChange={() => handleAnswer(q.id, opt)}
                             />
                             <div
-                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center font-bold text-xs sm:text-sm smooth-transition ${
+                              className={`w-10 h-10 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center font-bold text-xs sm:text-sm smooth-transition ${
                                 isSelected
                                   ? 'bg-violet-600 text-white border-transparent shadow-[0_0_15px_rgba(139,92,246,0.5)] scale-110'
                                   : 'bg-slate-50 text-slate-500 border-slate-200 group-hover:border-violet-500'

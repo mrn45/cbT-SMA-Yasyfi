@@ -185,17 +185,17 @@ export function SettingsView() {
   };
 
   return (
-    <div className="w-full max-w-2xl space-y-6">
-      <div className="bg-white border border-slate-200 rounded-[2rem] p-8 shadow-none relative overflow-hidden">
+    <div className="w-full max-w-2xl space-y-5 sm:space-y-6">
+      <div className="bg-white border border-slate-200 rounded-3xl sm:rounded-[2rem] p-5 sm:p-8 shadow-none relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-violet-600/10 blur-[80px] pointer-events-none"></div>
         
-        <div className="flex items-center gap-4 mb-8">
-          <div className="w-12 h-12 bg-violet-500/10 text-violet-400 border border-violet-500/20 rounded-xl flex items-center justify-center shrink-0">
-            <Settings className="w-6 h-6" />
+        <div className="flex items-center gap-3.5 sm:gap-4 mb-6 sm:mb-8">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 bg-violet-500/10 text-violet-400 border border-violet-500/20 rounded-xl flex items-center justify-center shrink-0">
+            <Settings className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
-          <div>
-            <h3 className="text-xl font-semibold text-slate-900 tracking-tight">Pengaturan Sistem</h3>
-            <p className="text-sm text-slate-500 mt-0.5">Konfigurasi preferensi aplikasi</p>
+          <div className="min-w-0">
+            <h3 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">Pengaturan Sistem</h3>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Konfigurasi preferensi aplikasi</p>
           </div>
         </div>
 
@@ -300,28 +300,28 @@ export function SettingsView() {
       </div>
 
       {user?.role === 'Admin' && (
-        <div className="bg-white border border-slate-200 rounded-[2rem] p-8 shadow-none relative overflow-hidden">
-          <div className="flex items-center gap-4 mb-6">
-            <div className="w-12 h-12 bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 rounded-xl flex items-center justify-center shrink-0">
-              <Database className="w-6 h-6" />
+        <div className="bg-white border border-slate-200 rounded-3xl sm:rounded-[2rem] p-5 sm:p-8 shadow-none relative overflow-hidden">
+          <div className="flex items-center gap-3.5 sm:gap-4 mb-5 sm:mb-6">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 rounded-xl flex items-center justify-center shrink-0">
+              <Database className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <h3 className="text-xl font-semibold text-slate-900 tracking-tight">Backup & Restore Data</h3>
-              <p className="text-sm text-slate-500 mt-0.5">
+            <div className="min-w-0">
+              <h3 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">Backup & Restore Data</h3>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                 Cadangkan seluruh koleksi aplikasi ke file JSON atau pulihkan kembali dari file backup
               </p>
             </div>
           </div>
 
           <div className="space-y-5">
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-3">
               <button
                 type="button"
                 disabled={isBackupBusy}
                 onClick={handleBackupAll}
-                className="bg-violet-600 hover:bg-violet-700 text-white font-medium py-3 px-6 rounded-full flex items-center gap-2 text-sm btn-touch shadow-[0_4px_15px_rgba(139,92,246,0.25)]"
+                className="w-full sm:w-auto justify-center bg-violet-600 hover:bg-violet-700 text-white font-medium py-3 min-h-[44px] px-6 rounded-full flex items-center gap-2 text-sm btn-touch shadow-[0_4px_15px_rgba(139,92,246,0.25)]"
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-4 h-4 shrink-0" />
                 {isBackupBusy ? 'Memproses...' : 'Backup Semua Data (JSON)'}
               </button>
 
@@ -329,9 +329,9 @@ export function SettingsView() {
                 type="button"
                 disabled={isBackupBusy}
                 onClick={() => restoreInputRef.current?.click()}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium py-3 px-6 rounded-full flex items-center gap-2 text-sm btn-touch border border-slate-200"
+                className="w-full sm:w-auto justify-center bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium py-3 min-h-[44px] px-6 rounded-full flex items-center gap-2 text-sm btn-touch border border-slate-200"
               >
-                <Upload className="w-4 h-4" /> Pilih File Backup untuk Restore
+                <Upload className="w-4 h-4 shrink-0" /> Pilih File Backup untuk Restore
               </button>
               <input
                 ref={restoreInputRef}

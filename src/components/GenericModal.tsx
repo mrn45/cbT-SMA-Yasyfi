@@ -174,22 +174,22 @@ export function GenericModal({ isOpen, onClose, schema, initialData, colName }: 
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }} 
             animate={{ opacity: 1, scale: 1 }} 
             exit={{ opacity: 0, scale: 0.95 }}
-            className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-lg shadow-2xl overflow-hidden relative"
+            className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-lg shadow-2xl overflow-hidden relative flex flex-col max-h-[92dvh]"
           >
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-bold text-slate-900">{initialData?.id ? 'Edit Data' : 'Tambah Data'}</h3>
-              <button type="button" onClick={onClose} disabled={isSaving} className="p-2 bg-slate-200 rounded-full text-slate-500 hover:text-slate-900 btn-touch disabled:opacity-50">
+            <div className="flex justify-between items-center mb-4 sm:mb-6 shrink-0">
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900">{initialData?.id ? 'Edit Data' : 'Tambah Data'}</h3>
+              <button type="button" onClick={onClose} disabled={isSaving} aria-label="Tutup Modal" className="w-10 h-10 bg-slate-100 rounded-full text-slate-500 hover:text-slate-900 flex items-center justify-center btn-touch disabled:opacity-50">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {isSaving ? (
-              <div className="space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar p-1 animate-pulse">
+              <div className="space-y-4 flex-1 overflow-y-auto custom-scrollbar p-1 animate-pulse">
                 {schema.map((c, i) => (
                   <div key={i} className="mb-4">
                     <div className="h-4 bg-slate-200 rounded w-1/4 mb-2"></div>
@@ -201,7 +201,7 @@ export function GenericModal({ isOpen, onClose, schema, initialData, colName }: 
                 </div>
               </div>
             ) : (
-            <form onSubmit={handleSave} className="space-y-4 max-h-[60vh] overflow-y-auto custom-scrollbar p-1">
+            <form onSubmit={handleSave} className="space-y-4 flex-1 overflow-y-auto custom-scrollbar p-1">
               {schema.map(c => {
                 if (c === 'id_mapel') {
                   return (

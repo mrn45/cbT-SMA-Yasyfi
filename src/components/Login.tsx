@@ -99,24 +99,24 @@ export function Login() {
       <div className="blob bg-violet-400/30 w-80 h-80 rounded-full bottom-[-10%] right-[-5%] animate-[float_12s_ease-in-out_infinite_reverse]" />
       <div className="blob bg-blue-400/20 w-72 h-72 rounded-full top-[30%] left-[40%] animate-[float_15s_ease-in-out_infinite]" />
 
-      <div className="flex flex-col md:flex-row items-center justify-center gap-12 w-full max-w-4xl relative z-10">
+      <div className="flex flex-col md:flex-row items-center justify-center gap-6 md:gap-12 w-full max-w-4xl relative z-10 py-4">
         
         {/* Branding Info */}
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="flex flex-col items-center md:items-start text-center md:text-left max-w-sm"
+          className="flex flex-col items-center md:items-start text-center md:text-left max-w-sm w-full"
         >
-          <div className="w-24 h-24 bg-white p-3 rounded-[1.8rem] shadow-xl border border-slate-200 flex items-center justify-center mb-6 transform hover:scale-105 hover:rotate-2 smooth-transition">
+          <div className="w-18 h-18 sm:w-24 sm:h-24 bg-white p-2.5 sm:p-3 rounded-2xl sm:rounded-[1.8rem] shadow-xl border border-slate-200 flex items-center justify-center mb-4 sm:mb-6 transform hover:scale-105 hover:rotate-2 smooth-transition">
             {settings?.logo_instansi ? (
               <img src={settings.logo_instansi} alt="Logo" className="w-full h-full object-contain" />
             ) : (
-              <ShieldCheck className="w-12 h-12 text-violet-500" />
+              <ShieldCheck className="w-10 h-10 sm:w-12 sm:h-12 text-violet-500" />
             )}
           </div>
           
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 mb-3">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mb-2 sm:mb-3">
             {settings ? (
               settings.namaSekolah?.trim() || "CBT Portal"
             ) : (
@@ -128,14 +128,14 @@ export function Login() {
             Selamat datang di Portal CBT SMART APP resmi. Akses ujian nyaman dengan LJK Digital interaktif dan proteksi termutakhir.
           </p>
 
-          <div className="mt-8 p-3 bg-white backdrop-blur-md border border-slate-200 rounded-2xl flex items-center gap-3 w-full shadow-sm">
+          <div className="mt-4 sm:mt-8 p-3 bg-white backdrop-blur-md border border-slate-200 rounded-2xl flex items-center gap-3 w-full shadow-sm text-left">
             <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 text-violet-400 flex items-center justify-center shrink-0">
               <Laptop className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-0.5">profil Developer</p>
               <p className="text-xs font-black text-slate-700 flex items-center gap-1.5 flex-wrap">
-                Ahmad Hanafi - SMP ISLAM ASSYAFIIYAH <CheckCircle className="w-3 h-3 text-violet-500" />
+                Ahmad Hanafi - SMP ISLAM ASSYAFIIYAH <CheckCircle className="w-3 h-3 text-violet-500 shrink-0" />
               </p>
             </div>
           </div>
@@ -146,9 +146,9 @@ export function Login() {
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5, delay: 0.2 }}
-          className="glass-card p-8 rounded-[2rem] w-full max-w-[340px] shrink-0"
+          className="glass-card p-6 sm:p-8 rounded-3xl sm:rounded-[2rem] w-full max-w-sm md:max-w-[340px] shrink-0"
         >
-          <div className="text-center mb-6">
+          <div className="text-center mb-5 sm:mb-6">
             <h2 className="text-xl font-black text-slate-900 tracking-tight mb-1">Mulai Ujian</h2>
             <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Autentikasi Akun</p>
           </div>
@@ -161,7 +161,7 @@ export function Login() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 p-3 rounded-xl focus:bg-white focus:ring-4 focus:ring-violet-500/20 focus:border-violet-500 outline-none font-bold text-sm text-slate-900 hover:border-violet-500 smooth-transition"
+                className="w-full bg-slate-50 border border-slate-200 p-3 min-h-[44px] rounded-xl focus:bg-white focus:ring-4 focus:ring-violet-500/20 focus:border-violet-500 outline-none font-bold text-base sm:text-sm text-slate-900 hover:border-violet-500 smooth-transition"
                 placeholder="Masukkan username"
               />
             </div>
@@ -173,13 +173,14 @@ export function Login() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 p-3 pr-10 rounded-xl focus:bg-white focus:ring-4 focus:ring-violet-500/20 focus:border-violet-500 outline-none font-bold text-sm text-slate-900 hover:border-violet-500 smooth-transition"
+                  className="w-full bg-slate-50 border border-slate-200 p-3 pr-11 min-h-[44px] rounded-xl focus:bg-white focus:ring-4 focus:ring-violet-500/20 focus:border-violet-500 outline-none font-bold text-base sm:text-sm text-slate-900 hover:border-violet-500 smooth-transition"
                   placeholder="••••••••"
                 />
                 <button 
                   type="button" 
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-3 flex items-center text-slate-500 hover:text-violet-500"
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  className="absolute inset-y-0 right-1 px-2.5 flex items-center text-slate-500 hover:text-violet-500 cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -189,7 +190,7 @@ export function Login() {
             <button 
               type="submit" 
               disabled={loading}
-              className="group relative w-full bg-violet-600 text-white font-black py-3 rounded-full shadow-[0_10px_20px_-8px_rgba(139,92,246,0.5)] btn-touch flex justify-center items-center gap-2 text-xs uppercase tracking-[0.15em] mt-6 overflow-hidden border border-violet-500/50"
+              className="group relative w-full bg-violet-600 text-white font-black py-3.5 min-h-[46px] rounded-full shadow-[0_10px_20px_-8px_rgba(139,92,246,0.5)] btn-touch flex justify-center items-center gap-2 text-xs uppercase tracking-[0.15em] mt-5 overflow-hidden border border-violet-500/50"
             >
                {loading ? (
                  <span className="flex items-center gap-2">Memproses...</span>

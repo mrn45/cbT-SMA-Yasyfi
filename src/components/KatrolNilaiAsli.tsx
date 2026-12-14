@@ -384,13 +384,13 @@ export default function KatrolNilaiAsli() {
 
   return (
     <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/40 border border-slate-100 overflow-hidden w-full max-w-6xl">
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 md:px-8 py-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-4 sm:px-6 md:px-8 py-5 sm:py-6 text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black flex items-center gap-3">
-            <Scale className="w-7 h-7" />
-            Penyesuaian Nilai Akhir
+          <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2.5 sm:gap-3">
+            <Scale className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" />
+            <span>Penyesuaian Nilai Akhir</span>
           </h2>
-          <p className="text-emerald-100 font-medium text-sm mt-1">
+          <p className="text-emerald-100 font-medium text-xs sm:text-sm mt-1">
             Penyesuaian nilai akhir (yang sudah diinput nilai harian &amp; tugas) tanpa mengubah nilai ujian asli
           </p>
         </div>
@@ -446,23 +446,23 @@ export default function KatrolNilaiAsli() {
         </div>
       </div>
 
-      <div className="p-6 md:p-8 bg-slate-50/50 min-h-[500px]">
+      <div className="p-4 sm:p-6 md:p-8 bg-slate-50/50 min-h-[400px] sm:min-h-[500px]">
         {!selectedUjian ? (
-          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
-            <Scale className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-            <p className="text-slate-500 font-bold">
+          <div className="text-center py-16 sm:py-20 px-4 bg-white rounded-2xl border border-slate-200">
+            <Scale className="w-14 h-14 sm:w-16 sm:h-16 text-slate-300 mx-auto mb-4" />
+            <p className="text-slate-500 font-bold text-sm sm:text-base">
               Silahkan pilih ujian di atas untuk menyesuaikan nilai akhir siswa.
             </p>
           </div>
         ) : enrichedNilai.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
-            <AlertCircle className="w-16 h-16 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-500 font-bold">Belum ada data nilai untuk ujian ini.</p>
+          <div className="text-center py-16 sm:py-20 px-4 bg-white rounded-2xl border border-slate-200">
+            <AlertCircle className="w-14 h-14 sm:w-16 sm:h-16 text-slate-300 mx-auto mb-3" />
+            <p className="text-slate-500 font-bold text-sm sm:text-base">Belum ada data nilai untuk ujian ini.</p>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5 sm:space-y-6">
             {missingKomponenCount > 0 && (
-              <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl text-sm flex items-start gap-3">
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl text-xs sm:text-sm flex items-start gap-3">
                 <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <p>
                   <span className="font-bold">{missingKomponenCount} siswa</span> belum memiliki input Nilai Harian &amp; Tugas (ditandai <span className="font-bold">—</span>). Nilai Akhir yang digunakan saat ini tetap terbaca dari data Nilai Akhir tersimpan; Anda dapat melengkapi Harian &amp; Tugas di menu <span className="font-bold">Nilai Akhir</span> bila diperlukan.
@@ -473,7 +473,7 @@ export default function KatrolNilaiAsli() {
             <div
               role="tablist"
               aria-label="Mode Penyesuaian Nilai Akhir"
-              className="flex flex-wrap border-b border-slate-200 mb-6 gap-6"
+              className="flex border-b border-slate-200 mb-4 sm:mb-6 gap-4 sm:gap-6 overflow-x-auto whitespace-nowrap custom-scrollbar"
             >
               <button
                 type="button"
@@ -527,20 +527,20 @@ export default function KatrolNilaiAsli() {
             </div>
 
             {katrolMode === 'massal' ? (
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center gap-4">
+              <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center gap-4">
                 <div className="flex-1">
                   <h3 className="font-bold text-slate-800 mb-1">Penyesuaian Massal Nilai Akhir</h3>
-                  <p className="text-slate-500 text-sm">
+                  <p className="text-slate-500 text-xs sm:text-sm">
                     Tambahkan poin atau persentase langsung ke Nilai Akhir seluruh siswa yang tampil (nilai ujian, harian, dan tugas tetap utuh).
                   </p>
                 </div>
 
-                <div className="flex gap-2 w-full sm:w-auto">
+                <div className="flex flex-wrap sm:flex-nowrap gap-2 w-full lg:w-auto">
                   <select
                     aria-label="Tipe Penyesuaian Massal"
                     value={katrolType}
                     onChange={(e) => setKatrolType(e.target.value as 'tambah' | 'persen')}
-                    className="bg-slate-50 border border-slate-200 text-slate-700 h-11 px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500"
+                    className="bg-slate-50 border border-slate-200 text-slate-700 h-11 px-3 sm:px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500 flex-1 sm:flex-initial"
                   >
                     <option value="tambah">+ Tambah Poin</option>
                     <option value="persen">+ Persentase (%)</option>
@@ -551,14 +551,14 @@ export default function KatrolNilaiAsli() {
                     type="number"
                     value={katrolValue}
                     onChange={(e) => setKatrolValue(Number(e.target.value))}
-                    className="bg-slate-50 border border-slate-200 text-slate-700 h-11 w-24 px-4 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500 text-center"
+                    className="bg-slate-50 border border-slate-200 text-slate-700 h-11 w-20 sm:w-24 px-3 rounded-xl outline-none text-sm font-semibold focus:border-emerald-500 text-center"
                   />
 
                   <button
                     type="button"
                     onClick={handleApplyKatrol}
                     disabled={loading || filteredItems.length === 0}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white h-11 px-6 rounded-xl flex items-center justify-center shrink-0 shadow-sm font-bold gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                    className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white h-11 px-6 rounded-xl flex items-center justify-center shrink-0 shadow-sm font-bold gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <Save className="w-4 h-4" /> {loading ? 'Memproses...' : 'Terapkan'}
                   </button>
@@ -728,7 +728,122 @@ export default function KatrolNilaiAsli() {
               </div>
             )}
 
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
+            {/* Mobile Card View (< md) */}
+            <div className="md:hidden space-y-3">
+              {filteredItems.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 px-4 py-12 text-center text-slate-400 font-semibold text-sm">
+                  Belum ada data nilai pada kelas yang dipilih.
+                </div>
+              ) : filteredItems.map(({ row }) => {
+                const preview = previewMap.get(row.id);
+                const hasKkm = selectedExamObj && selectedExamObj.nilai_kkm !== undefined;
+                const kkm = hasKkm ? Number(selectedExamObj.nilai_kkm) : 0;
+                const currentVal = editingNilai[row.id] !== undefined ? Number(editingNilai[row.id] || 0) : row.nilaiAkhir;
+                const isPass = currentVal >= kkm;
+
+                return (
+                  <div key={row.id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-slate-900 text-sm truncate">{row.namaSiswa}</h4>
+                        <span className="inline-block mt-1 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                          {row.namaKelas}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded-md shrink-0 ${
+                          String(row.status).toLowerCase() === 'dipaksa selesai'
+                            ? 'text-rose-600 bg-rose-50 border border-rose-200'
+                            : 'text-slate-600 bg-slate-100'
+                        }`}
+                      >
+                        {row.status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase text-slate-400">Ujian</span>
+                        <span className="text-xs font-bold text-slate-700">{row.nilaiUjian}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase text-slate-400">Harian</span>
+                        <span className="text-xs font-bold text-slate-700">
+                          {row.nilaiHarian !== null ? row.nilaiHarian : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase text-slate-400">Tugas</span>
+                        <span className="text-xs font-bold text-slate-700">
+                          {row.nilaiTugas !== null ? row.nilaiTugas : '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Nilai Akhir</span>
+                        {katrolMode === 'individu' ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              aria-label={`Nilai akhir ${row.namaSiswa}`}
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={editingNilai[row.id] !== undefined ? editingNilai[row.id] : row.nilaiAkhir}
+                              onChange={(e) => handleEditNilai(row.id, e.target.value)}
+                              className="bg-slate-50 border border-slate-200 text-slate-800 h-10 w-20 px-2 rounded-xl outline-none text-sm font-bold focus:border-emerald-500 text-center"
+                            />
+                            {editingNilai[row.id] !== undefined && editingNilai[row.id] !== String(row.nilaiAkhir) && (
+                              <button
+                                type="button"
+                                onClick={() => saveIndividual(row)}
+                                disabled={loading}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-3.5 rounded-xl flex items-center justify-center shrink-0 shadow-sm font-bold transition-colors disabled:opacity-50 text-xs gap-1 cursor-pointer"
+                              >
+                                <Save className="w-3.5 h-3.5" /> Simpan
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="bg-teal-50 text-teal-800 border border-teal-100 font-extrabold px-3 py-1 rounded-lg text-sm">
+                              {row.nilaiAkhir}
+                            </span>
+                            {hasKkm && katrolMode !== 'katrol_kelas' && (
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                  isPass ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+                                }`}
+                              >
+                                KKTP: {kkm} {isPass ? '(Lulus)' : '(Remedial)'}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {katrolMode === 'katrol_kelas' && preview && (
+                        <div className="text-right">
+                          <span className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Pratinjau Baru</span>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <span className="bg-emerald-100 text-emerald-800 font-black px-3 py-1 rounded-lg text-sm">
+                              {preview.nilaiBaru}
+                            </span>
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-teal-50 text-teal-700">
+                              {preview.selisih > 0 ? `+${preview.selisih}` : preview.selisih}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-sm">
               <table className="w-full text-left text-sm whitespace-nowrap text-slate-700">
                 <thead className="bg-slate-50 text-slate-800 border-b border-slate-200">
                   <tr>

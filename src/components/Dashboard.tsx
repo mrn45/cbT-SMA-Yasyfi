@@ -86,15 +86,32 @@ export function Dashboard() {
   const renderContent = () => {
     switch (activeMenu) {
       case 'home':
-        return user?.role === 'Admin' ? <AdminHome /> : user?.role === 'Siswa' ? <StudentHome onStartExam={setActiveExam} /> : <PengawasHome onNavigate={setActiveMenu} />;
+        return user?.role === 'Admin' ? <AdminHome onNavigate={setActiveMenu} /> : user?.role === 'Siswa' ? <StudentHome onStartExam={setActiveExam} /> : <PengawasHome onNavigate={setActiveMenu} />;
       default:
-        if (activeMenu === 'settings') return <div className="p-4 md:p-8 w-full flex justify-center"><SettingsView /></div>;
-        if (activeMenu === 'katrol_asli') return <div className="p-4 md:p-8 w-full flex justify-center"><KatrolNilaiAsli /></div>;
-        if (activeMenu === 'preview_soal') return <div className="p-2 md:p-4 w-full flex justify-center"><PreviewSoalView /></div>;
-        if (activeMenu === 'kartu_ujian') return <div className="p-2 md:p-4 w-full flex justify-center print:p-0 print:block"><KartuUjianView /></div>;
-        return <div className="p-4 md:p-8 w-full flex justify-center"><GenericView menu={activeMenu} /></div>;
+        if (activeMenu === 'settings') return <div className="w-full flex justify-center"><SettingsView /></div>;
+        if (activeMenu === 'katrol_asli') return <div className="w-full flex justify-center"><KatrolNilaiAsli /></div>;
+        if (activeMenu === 'preview_soal') return <div className="w-full flex justify-center"><PreviewSoalView /></div>;
+        if (activeMenu === 'kartu_ujian') return <div className="w-full flex justify-center print:p-0 print:block"><KartuUjianView /></div>;
+        return <div className="w-full flex justify-center"><GenericView menu={activeMenu} /></div>;
     }
   };
+
+  const mobileBottomItems =
+    user?.role === 'Admin'
+      ? [
+          { id: 'home', icon: LayoutDashboard, label: 'Beranda' },
+          { id: 'ujian', icon: FileText, label: 'Ujian' },
+          { id: 'monitor', icon: Radio, label: 'Monitor' },
+          { id: 'rekap', icon: PieChart, label: 'Rekap' },
+        ]
+      : user?.role === 'Pengawas'
+      ? [
+          { id: 'home', icon: LayoutDashboard, label: 'Beranda' },
+          { id: 'preview_soal', icon: Eye, label: 'Soal' },
+          { id: 'monitor', icon: Radio, label: 'Monitor' },
+          { id: 'katrol', icon: Scale, label: 'Nilai' },
+        ]
+      : [];
 
   return (
     <motion.div 
@@ -118,23 +135,27 @@ export function Dashboard() {
       {/* Sidebar */}
       <motion.aside 
         className={cn(
-          "w-[280px] glass-panel border-r border-slate-200 shadow-xl md:shadow-none fixed md:relative z-50 h-full flex flex-col transition-transform duration-300 print:hidden",
+          "w-[280px] max-w-[85vw] glass-panel border-r border-slate-200 shadow-xl md:shadow-none fixed md:relative z-50 h-full flex flex-col transition-transform duration-300 print:hidden",
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         )}
       >
-        <div className="p-6 flex items-center justify-between md:justify-start gap-4 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shadow-[0_0_15px_rgba(139,92,246,0.4)]">
+        <div className="p-5 sm:p-6 flex items-center justify-between md:justify-start gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shadow-[0_0_15px_rgba(139,92,246,0.4)] shrink-0">
               <Layers className="w-5 h-5" />
             </div>
-            <span className="font-bold text-2xl text-slate-900 tracking-tight">CBT SMART APP</span>
+            <span className="font-bold text-xl sm:text-2xl text-slate-900 tracking-tight truncate">CBT SMART APP</span>
           </div>
-          <button onClick={toggleSidebar} className="md:hidden text-slate-500 hover:text-slate-900 bg-white border border-slate-200 w-8 h-8 rounded-full flex items-center justify-center">
-            <X className="w-4 h-4" />
+          <button
+            onClick={toggleSidebar}
+            aria-label="Tutup Menu"
+            className="md:hidden text-slate-500 hover:text-slate-900 bg-white border border-slate-200 w-10 h-10 rounded-full flex items-center justify-center shrink-0 btn-touch"
+          >
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="px-5 py-3 mx-4 my-2 rounded-[1.5rem] bg-white border border-slate-200 flex items-center gap-3 shrink-0">
+        <div className="px-4 py-3 mx-4 my-1 rounded-[1.5rem] bg-white border border-slate-200 flex items-center gap-3 shrink-0">
           <img 
             src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user?.nama || 'User')}&backgroundColor=4f46e5`} 
             alt="Avatar" 
@@ -142,15 +163,15 @@ export function Dashboard() {
           />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-slate-800 truncate">{user?.nama}</p>
-            <p className="text-[10px] font-bold text-violet-400 uppercase tracking-widest truncate">{user?.role}</p>
+            <p className="text-[10px] font-bold text-violet-500 uppercase tracking-widest truncate">{user?.role}</p>
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-1 custom-scrollbar">
+        <nav className="flex-1 overflow-y-auto px-4 py-3 space-y-1 custom-scrollbar" aria-label="Menu Utama">
           {activeMenus.map((item, idx) => {
             if ('type' in item && item.type === 'label') {
               return (
-                <div key={`label-${idx}`} className="px-3 py-2 text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-4 mb-1">
+                <div key={`label-${idx}`} className="px-3 py-2 text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-3 mb-1">
                   {item.label}
                 </div>
               );
@@ -163,14 +184,14 @@ export function Dashboard() {
                   key={item.id}
                   onClick={() => { setActiveMenu(item.id); setIsSidebarOpen(false); }}
                   className={cn(
-                    "w-full flex items-center px-4 py-3 rounded-xl font-medium transition-all duration-200 outline-none text-sm",
+                    "w-full flex items-center px-4 py-3 min-h-[44px] rounded-xl font-medium transition-all duration-200 outline-none text-sm text-left cursor-pointer",
                     isActive 
                       ? "bg-violet-600 text-white shadow-[0_4px_12px_rgba(139,92,246,0.3)]"
-                      : "text-slate-500 hover:bg-slate-200 hover:text-slate-800 bg-transparent"
+                      : "text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 bg-transparent"
                   )}
                 >
-                  <Icon className={cn("w-5 h-5 mr-3 hidden md:block", isActive ? "text-violet-200" : "text-slate-500")} />
-                  {item.label}
+                  <Icon className={cn("w-5 h-5 mr-3 shrink-0", isActive ? "text-violet-200" : "text-slate-500")} />
+                  <span className="truncate">{item.label}</span>
                 </button>
               );
             }
@@ -178,10 +199,10 @@ export function Dashboard() {
           })}
         </nav>
 
-        <div className="p-4 shrink-0">
+        <div className="p-4 shrink-0 border-t border-slate-100">
           <button 
             onClick={logout} 
-            className="w-full flex items-center justify-center gap-2 bg-rose-50 text-rose-600 hover:bg-rose-100 py-3 rounded-full text-sm font-medium transition-colors"
+            className="w-full flex items-center justify-center gap-2 bg-rose-50 text-rose-600 hover:bg-rose-100 py-3 min-h-[44px] rounded-full text-sm font-semibold transition-colors btn-touch"
           >
             <LogOut className="w-4 h-4" /> Keluar
           </button>
@@ -189,24 +210,43 @@ export function Dashboard() {
       </motion.aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col h-full relative overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white">
-        <header className="px-6 py-4 flex justify-between items-center z-30 sticky top-0 shrink-0 h-16 print:hidden">
-          <div className="flex items-center gap-4">
-            <button onClick={toggleSidebar} className="md:hidden text-slate-500 hover:text-slate-900 bg-white border border-slate-200 w-10 h-10 rounded-full flex items-center justify-center">
+      <main className="flex-1 flex flex-col h-full min-w-0 relative overflow-hidden bg-slate-50 print:block print:h-auto print:overflow-visible print:bg-white">
+        <header className="px-3 sm:px-6 py-2 sm:py-3 flex justify-between items-center gap-2 z-30 sticky top-0 shrink-0 h-14 md:h-16 bg-slate-50/90 backdrop-blur-md border-b border-slate-200/60 md:border-b-0 print:hidden">
+          <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
+            <button
+              onClick={toggleSidebar}
+              aria-label="Buka Menu"
+              className="md:hidden text-slate-600 hover:text-slate-900 bg-white border border-slate-200 w-11 h-11 rounded-full flex items-center justify-center shrink-0 btn-touch"
+            >
               <Menu className="w-5 h-5" />
             </button>
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center capitalize">
+            <h2 className="text-base sm:text-xl md:text-2xl font-bold text-slate-900 tracking-tight capitalize truncate">
               {activeMenus.find(m => 'id' in m && m.id === activeMenu)?.label || activeMenu.replace('_', ' ')}
             </h2>
           </div>
           
-          <div className="text-sm font-medium text-slate-500 bg-white px-4 py-2 rounded-full border border-slate-200 flex items-center gap-3">
-            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-            {currentTime.toLocaleTimeString('id-ID')}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="text-xs sm:text-sm font-medium text-slate-600 bg-white px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full border border-slate-200 flex items-center gap-2 tabular-nums">
+              <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse shrink-0" />
+              {currentTime.toLocaleTimeString('id-ID')}
+            </div>
+            {user?.role === 'Siswa' && (
+              <button
+                onClick={logout}
+                aria-label="Keluar"
+                className="md:hidden text-rose-600 bg-rose-50 border border-rose-200 w-10 h-10 rounded-full flex items-center justify-center shrink-0 btn-touch"
+                title="Keluar"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar relative print:overflow-visible print:p-0">
+        <div className={cn(
+          "flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 custom-scrollbar relative print:overflow-visible print:p-0",
+          mobileBottomItems.length > 0 && "pb-20 md:pb-8"
+        )}>
            <AnimatePresence mode="wait">
              <motion.div
                key={activeMenu}
@@ -219,6 +259,41 @@ export function Dashboard() {
              </motion.div>
            </AnimatePresence>
         </div>
+
+        {/* Compact Mobile Bottom Navigation Bar */}
+        {mobileBottomItems.length > 0 && (
+          <nav
+            aria-label="Navigasi Cepat Mobile"
+            className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 px-1 print:hidden"
+          >
+            {mobileBottomItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeMenu === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => { setActiveMenu(item.id); setIsSidebarOpen(false); }}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer",
+                    isActive ? "text-violet-600" : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  <Icon className={cn("w-5 h-5", isActive && "text-violet-600")} />
+                  <span className="truncate max-w-full px-1">{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-600 hover:text-violet-600 cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+              <span>Semua Menu</span>
+            </button>
+          </nav>
+        )}
       </main>
 
     </motion.div>
