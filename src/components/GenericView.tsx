@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useApp } from '../lib/context';
 import { toast } from './ui/Toast';
-import { Layers, Plus, Search, Filter, Download, Upload, RefreshCw, Check } from 'lucide-react';
+import { Layers, Plus, Search, Download, Upload, RefreshCw, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { GenericModal } from './GenericModal';
 import { db } from '../lib/firebase';
@@ -14,6 +14,7 @@ import {
   parseOptionList,
   toggleComplexOption,
 } from '../lib/examGrading';
+import { buildRekapXlsWorkbookBytes } from '../lib/exportRekap';
 
 export function GenericView({ menu }: { menu: string }) {
   const { user, settings } = useApp();
@@ -32,7 +33,9 @@ export function GenericView({ menu }: { menu: string }) {
   });
   
   const [mapelList, setMapelList] = useState<any[]>([]);
+  const [allMapelList, setAllMapelList] = useState<any[]>([]);
   const [kelasList, setKelasList] = useState<any[]>([]);
+  const [allKelasList, setAllKelasList] = useState<any[]>([]);
   const [siswaList, setSiswaList] = useState<any[]>([]);
   const [ujianList, setUjianList] = useState<any[]>([]);
   const [filterMapel, setFilterMapel] = useState<string>('');
@@ -54,7 +57,9 @@ export function GenericView({ menu }: { menu: string }) {
           const kelasSnap = await getDocs(collection(db, 'kelas'));
           const siswaSnap = await getDocs(collection(db, 'siswa'));
           const ujianSnap = await getDocs(collection(db, 'ujian'));
-          let mList = mapelSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const rawMapelList = mapelSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          setAllMapelList(rawMapelList);
+          let mList = [...rawMapelList];
           if (user?.role === 'Pengawas' && user?.mengajar && Array.isArray(user.mengajar)) {
             const allowedMapel = user.mengajar.map((m: any) => m.id_mapel);
             const isAllMapel = allowedMapel.includes('ALL');
@@ -63,7 +68,9 @@ export function GenericView({ menu }: { menu: string }) {
             }
           }
           setMapelList(mList);
-          let kList = kelasSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const rawKelasList = kelasSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          setAllKelasList(rawKelasList);
+          let kList = [...rawKelasList];
           if (user?.role === 'Pengawas' && user?.mengajar && Array.isArray(user.mengajar)) {
             const allowedKelas = user.mengajar.map((m: any) => m.id_kelas);
             const isAllKelas = allowedKelas.includes('ALL');
@@ -658,46 +665,42 @@ export function GenericView({ menu }: { menu: string }) {
   });
 
   const handleExportData = () => {
-    let headers = [...schema];
+    const today = new Date().toISOString().split('T')[0];
+
     if (menu === 'rekap' || menu === 'katrol') {
-      headers = ['id_siswa', 'nama_siswa', 'id_ujian', 'judul_ujian', 'nama_mapel', 'nilai_asli', 'nilai_harian', 'nilai_tugas', 'nilai_katrol', 'status', 'status_koreksi'];
+      const xlsBytes = buildRekapXlsWorkbookBytes({
+        rows: filteredData,
+        siswaList,
+        kelasList: allKelasList.length > 0 ? allKelasList : kelasList,
+        ujianList,
+        mapelList: allMapelList.length > 0 ? allMapelList : mapelList,
+      });
+      const blob = new Blob([xlsBytes], { type: 'application/vnd.ms-excel' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `export_${menu}_${today}.xls`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      return;
     }
 
+    const headers = [...schema];
     let csvContent = headers.join(',') + '\n';
     filteredData.forEach(row => {
-      if (menu === 'rekap' || menu === 'katrol') {
-        const studentName = siswaList.find(s => s.id === row.id_siswa)?.nama || row.id_siswa || '';
-        const exam = ujianList.find(u => u.id === row.id_ujian);
-        const examTitle = exam?.judul || row.id_ujian || '';
-        const mapel = exam ? mapelList.find(m => m.id === exam.id_mapel) : null;
-        const mapelName = mapel?.nama || exam?.id_mapel || '';
-
-        const rowValues = [
-          row.id_siswa || '',
-          studentName,
-          row.id_ujian || '',
-          examTitle,
-          mapelName,
-          row.nilai_asli !== undefined ? row.nilai_asli : '',
-          row.nilai_harian !== undefined ? row.nilai_harian : '',
-          row.nilai_tugas !== undefined ? row.nilai_tugas : '',
-          row.nilai_katrol !== undefined ? row.nilai_katrol : '',
-          row.status || '',
-          row.status_koreksi || ''
-        ];
-        csvContent += rowValues.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',') + '\n';
-      } else {
-        csvContent += schema.map(c => `"${String(row[c] || '').replace(/"/g, '""')}"`).join(',') + '\n';
-      }
+      csvContent += schema.map(c => `"${String(row[c] || '').replace(/"/g, '""')}"`).join(',') + '\n';
     });
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `export_${menu}_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `export_${menu}_${today}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const renderFieldContent = (row: any, c: string) => {
@@ -1217,7 +1220,7 @@ export function GenericView({ menu }: { menu: string }) {
                       onClick={handleExportData}
                       className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 min-h-[42px] px-4 rounded-full flex items-center justify-center shrink-0 btn-touch shadow-sm text-xs font-semibold gap-1.5 flex-1 sm:flex-initial"
                     >
-                      <Download className="w-4 h-4" /> Export
+                      <Download className="w-4 h-4" /> {menu === 'rekap' ? 'Export (.xls)' : 'Export'}
                     </button>
                   )}
                 </>
