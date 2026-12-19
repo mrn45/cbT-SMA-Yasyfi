@@ -3,7 +3,8 @@ import { useApp } from '../lib/context';
 import { 
   Layers, LogOut, Menu, X, LayoutDashboard, Users,
   GraduationCap, Target, FileText, PieChart, Settings,
-  Radio, PenTool, Scale, BookOpen, Activity, CreditCard, Eye
+  Radio, PenTool, Scale, BookOpen, Activity, CreditCard, Eye,
+  ClipboardCheck
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -16,6 +17,7 @@ import { ExamRoom } from './ExamRoom';
 import KatrolNilaiAsli from './KatrolNilaiAsli';
 import { KartuUjianView } from './KartuUjianView';
 import PreviewSoalView from './PreviewSoalView';
+import { AdminTeacherProgressView } from './AdminTeacherProgressView';
 import { Ujian } from '../types';
 
 export function Dashboard() {
@@ -58,6 +60,7 @@ export function Dashboard() {
     { id: 'kartu_ujian', icon: CreditCard, label: 'Kartu Ujian' },
     { id: 'monitor', icon: Radio, label: 'Live Monitor' },
     { id: 'rekap', icon: PieChart, label: 'Rekap Nilai' },
+    { id: 'progres_guru', icon: ClipboardCheck, label: 'Progres Tugas Guru' },
     { type: 'label', label: 'Sistem' },
     { id: 'log_aktivitas', icon: Activity, label: 'Log Aktivitas' },
     { id: 'settings', icon: Settings, label: 'Pengaturan' },
@@ -92,6 +95,7 @@ export function Dashboard() {
         if (activeMenu === 'katrol_asli') return <div className="w-full flex justify-center"><KatrolNilaiAsli /></div>;
         if (activeMenu === 'preview_soal') return <div className="w-full flex justify-center"><PreviewSoalView /></div>;
         if (activeMenu === 'kartu_ujian') return <div className="w-full flex justify-center print:p-0 print:block"><KartuUjianView /></div>;
+        if (activeMenu === 'progres_guru') return <div className="w-full flex justify-center"><AdminTeacherProgressView /></div>;
         return <div className="w-full flex justify-center"><GenericView menu={activeMenu} /></div>;
     }
   };

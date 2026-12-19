@@ -1,6 +1,7 @@
 import { useApp } from '../lib/context';
 import { Target, Radio, PenTool, Scale, Eye } from 'lucide-react';
 import { motion } from 'motion/react';
+import { TeacherProgressWidget } from './TeacherProgressWidget';
 
 export function PengawasHome({ onNavigate }: { onNavigate: (path: string) => void }) {
   const { user, settings } = useApp();
@@ -24,6 +25,8 @@ export function PengawasHome({ onNavigate }: { onNavigate: (path: string) => voi
           Selamat datang di Dasbor Pengawas. Pilih menu pintasan di bawah ini untuk mengelola dan memantau ujian secara cepat.
         </p>
       </div>
+
+      <TeacherProgressWidget onNavigate={onNavigate} />
 
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6">
         {shortcuts.map((s, idx) => {
